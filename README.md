@@ -1,8 +1,14 @@
+<img src="public/favicon.svg" width="112" align="right" alt="">
+
 # SuperLite
 
-**Live:** https://mohammadadib.github.io/SuperLite/
+A super lightweight text and code editor that opens instantly, in the spirit of Sublime Text.
+Use it [in your browser](https://mohammadadib.github.io/SuperLite/), where nothing is uploaded and it works offline once loaded,
+or install it from there as an app.
 
-A super lightweight text and code editor in the spirit of Sublime Text, as an installable web app (PWA). It opens in a blink, colors your code like an IDE, and comes back exactly as you left it. Files are read straight from your disk and nothing is uploaded.
+**[Open in browser](https://mohammadadib.github.io/SuperLite/)** &nbsp;·&nbsp;
+**[Install](#install)** &nbsp;·&nbsp;
+**[Keyboard shortcuts](#keyboard-shortcuts)**
 
 ![SuperLite with TypeScript, Python, Markdown and a log file open in four panes](docs/screenshots/grid.jpg)
 
@@ -33,24 +39,50 @@ A super lightweight text and code editor in the spirit of Sublime Text, as an in
   </tr>
 </table>
 
-## What it does
+## Install
 
-- **Opens instantly**: after the first visit it paints in about 40 ms and is ready to type in about 70 ms (140 ms with four files open side by side), measured in Chrome on a desktop PC. It starts from the local cache, so the network never holds it up, and each language loads only when a file needs it.
-- **Colors 50+ languages**: TypeScript, Python, C++, Rust, Go, Java, HTML, CSS, JSON, YAML, SQL, Markdown (with the code inside it), shell scripts, logs, CSV and many more. The language comes from the file name or, failing that, the text itself.
-- **Tabs you can throw around**: drag to reorder, drop on another pane to move, or drop on an edge to split. Files dragged in from your desktop land the same way.
-- **Splits into anything**: columns, rows, a four-pane grid, or any mix, all animated. Drag a divider to resize, or the point where they cross to resize all four at once. The same file can be open in several panes.
-- **Remembers everything**: tabs, panes, cursors, scroll positions and text you never saved are there on the next launch, even after a crash.
-- **One search box** (`Ctrl+P`): open files, recent files, everything in your folder, every command and the symbols in the current file. Type `:120` to go to a line.
-- **Minimap**: the whole file in color, in a floating card. Click to jump, drag to scroll.
-- **Edits like you'd expect**: multiple cursors, matching brackets, code folding, comment toggling, moving and duplicating lines, sorting, and suggestions from the words in the file.
-- **Handles big files**: a 100 MB log opens in under half a second and typing stays smooth.
-- **Careful with your files**: keeps the encoding, line endings and indentation it finds, and asks before replacing a file that changed on disk.
-- **Updates when you say so**: a new version waits behind a prompt and never reloads the app by itself.
-- Works offline. Once installed it registers as an **Open with…** handler for text and code files.
+Open [SuperLite](https://mohammadadib.github.io/SuperLite/) in Chrome or Edge and click **Install** at the top right. As an app it:
 
-Saving straight back to disk, folders and **Open with…** need Chrome or Edge. In other browsers, saving downloads the file.
+- gets its own window and icon, and works offline
+- registers as an **Open with…** handler for text and code files
+- can use the shortcuts browsers keep for themselves, such as `Ctrl+N`, `Ctrl+W` and `Ctrl+Tab`
 
-## Keys
+When a new version is out it asks whether to reload and update. It never reloads by itself.
+
+Saving straight back to a file and opening folders also need Chrome or Edge. In other browsers, saving downloads the file.
+
+## Languages
+
+| | |
+| --- | --- |
+| **Web** | HTML, CSS, SCSS, Sass, Less, JavaScript, TypeScript, JSX / TSX, Vue, PHP |
+| **Code** | Python, C, C++, C#, Java, Kotlin, Go, Rust, Swift, Objective-C, Dart, Ruby, Scala, Groovy, Lua, Perl, R, Julia, Haskell, Elm, Erlang, Clojure, Pascal, Visual Basic, Verilog, VHDL |
+| **Data and config** | JSON, YAML, TOML, XML, CSV, INI, SQL, Protocol Buffers, nginx, ignore lists |
+| **Scripts and builds** | Shell, PowerShell, Batch, Dockerfile, Makefile, CMake |
+| **Text** | Markdown (with the code inside it), LaTeX, logs, diffs, plain text |
+
+The language comes from the file name or, failing that, the text itself. Each one loads only when a file needs it.
+
+## Features
+
+- **Speed:** after the first visit it paints in about 40 ms and is ready to type in about 70 ms (140 ms with four files open
+  side by side), measured in Chrome on a desktop PC. A 100 MB log opens in under half a second
+- **Tabs:** drag to reorder, drop on another pane to move, or drop on an edge to split. Files dragged in from your desktop
+  land the same way
+- **Split view:** columns, rows, a four-pane grid or any mix, all animated. Drag a divider to resize, or the point where they
+  cross to resize all four panes at once. The same file can be open in several panes
+- **Sessions:** tabs, panes, cursors, scroll positions and text you never saved are back on the next launch, even after a crash
+- **Search everything:** one box for open and recent files, your folder, every command and the symbols in the current file.
+  Type `:120` to go to a line
+- **Editing:** multiple cursors, matching brackets, code folding, comment toggling, moving, duplicating and sorting lines, and
+  suggestions from the words in the file
+- **Find and replace:** match case, whole word, regular expressions, and a cursor on every match
+- **Minimap:** the whole file in a floating card. Click to jump, drag to scroll
+- **Themes:** Bolt, Mariana, Monokai and Daylight, with a light/dark switch at the top right
+- **Careful with your files:** keeps the encoding, line endings and indentation it finds, and asks before replacing a file that
+  changed on disk
+
+## Keyboard shortcuts
 
 | | |
 | --- | --- |
@@ -73,9 +105,7 @@ Saving straight back to disk, folders and **Open with…** need Chrome or Edge. 
 | `Ctrl+B` | Side bar |
 | `Alt+Z` | Word wrap |
 
-The installed app also has `Ctrl+N`, `Ctrl+W`, `Ctrl+Shift+T`, `Ctrl+Shift+N` and `Ctrl+Tab`, which browsers keep for themselves in a normal tab. On a Mac, `Ctrl` is `⌘`.
-
-**Help → Keyboard Shortcuts** has the full list.
+On a Mac, `Ctrl` is `⌘`. *Help › Keyboard Shortcuts* in the app has the full list.
 
 ## Develop
 
@@ -85,6 +115,6 @@ npm run dev      # http://localhost:5173/SuperLite/
 npm run build    # type-check + production build to dist/
 ```
 
-Pushing to `main` or `development` builds and deploys to GitHub Pages via `.github/workflows/deploy.yml`.
+Pushing to `main` builds and deploys the site to GitHub Pages (`.github/workflows/deploy.yml`).
 
-Built with [CodeMirror](https://codemirror.net) (editing and syntax highlighting) and [vite-plugin-pwa](https://vite-pwa-org.netlify.app).
+Built with [CodeMirror](https://codemirror.net) and [vite-plugin-pwa](https://vite-pwa-org.netlify.app).
