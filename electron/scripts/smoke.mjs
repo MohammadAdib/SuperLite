@@ -1,5 +1,6 @@
 // Starts the packaged app (release/<platform>-unpacked) with a small Python file and checks that it opens in color, that
-// typing and saving changes the file on disk, and that the top bar leaves room for the window's own buttons.
+// typing and saving changes the file on disk, and that the top bar leaves room for the window's own buttons, also once
+// settings have been saved.
 // Used by CI; run locally after `npm run pack`.
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
@@ -35,7 +36,8 @@ const checks = {
   'the file opened, in color': report?.page?.tab === 'hello world.py' && report.page.colors > 2,
   'it was drawn on the screen': report?.launch?.painted > 0,
   'typing and saving changed only what was typed': saved === '#' + text && !report?.page?.unsaved,
-  'the top bar is the title bar, clear of the window buttons': report?.page?.barFits === true,
+  'the top bar is the title bar, clear of the window buttons': report?.page?.barFits === true && report.page.barDrags,
+  'it still is once a theme has been picked': report?.again?.barFits === true && report.again.barDrags,
 }
 console.log(JSON.stringify(report ?? { error: 'no report', exit: run.status, signal: run.signal }, null, 2))
 for (const [what, ok] of Object.entries(checks)) console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`)

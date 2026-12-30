@@ -44,6 +44,8 @@ module.exports = ({ app, windows, out }) => {
         width: innerWidth,
         titleBar: free && { x: free.x, width: free.width, height: free.height },
         barFits: !!free?.width && first.left >= free.x && last.right <= free.x + free.width,
+        barDrags: getComputedStyle(document.querySelector('.bar')).getPropertyValue('-webkit-app-region') === 'drag',
+        theme: document.documentElement.className,
       }
     })()`)
     try {
@@ -72,6 +74,16 @@ module.exports = ({ app, windows, out }) => {
       let shot = null
       for (let i = 0; !shot; i++) shot = await wc.capturePage().catch((err) => (i < 20 ? wait(250) : Promise.reject(err)))
       fs.writeFileSync(path.join(out, 'smoke.png'), shot.toPNG())
+      // From here on it has settings of its own, as it does for anyone who has used it before
+      const before = report.page.theme
+      await wc.executeJavaScript(`document.querySelector('#mode').click()`)
+      await wait(700)
+      wc.reload()
+      for (;;) {
+        await wait(100)
+        report.again = await look().catch(() => null)
+        if (report.again?.tab && report.again.theme !== before && !report.again.theme.includes('booting')) break
+      }
       finish(report.errors.length ? 1 : 0)
     } catch (err) {
       report.errors.push(String(err))

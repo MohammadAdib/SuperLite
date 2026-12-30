@@ -18,7 +18,7 @@
         const root = document.documentElement
         if (window.desktop) root.classList.add('own-bar')
         const s = JSON.parse(localStorage.getItem('superlite.settings') || '{}')
-        if (/^\w+$/.test(s.theme || '')) root.className = `theme-${s.theme} booting`
+        if (/^\w+$/.test(s.theme || '')) root.className = root.className.replace(/\btheme-\w+/, `theme-${s.theme}`)
         if (s.sidebar && 'showDirectoryPicker' in window) root.classList.add('side')
         if (s.sidebarWidth) root.style.setProperty('--side', `${+s.sidebarWidth}px`)
         if (!localStorage.getItem('superlite.busy') && !location.search.startsWith('?open')) root.classList.add('home')
