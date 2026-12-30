@@ -1,4 +1,5 @@
 // Opening, saving and keeping up with files on disk.
+import { desktop, dropped } from './disk'
 import { ask, toast } from './dom'
 import { BinaryFile, ENCODINGS, canPick, decode, detectEol, download, encode, hasPermission, pickFiles, pickSave, write } from './files'
 import type { Encoding, Eol, Picked } from './files'
@@ -16,22 +17,23 @@ async function sameFile(handle: FileSystemFileHandle | null) {
   return null
 }
 
-async function read({ file, handle }: Picked): Promise<Doc | null> {
+async function read({ file, handle }: Picked, force: boolean, anyway: () => void): Promise<Doc | null> {
   try {
-    const { text, enc } = decode(await file.arrayBuffer())
+    const { text, enc } = decode(await file.arrayBuffer(), undefined, force)
     const doc = new Doc({ name: file.name, handle, enc, mtime: file.lastModified })
     doc.setText(text)
     doc.lang = detect(file.name, head(doc))
     return doc
   } catch (e) {
-    toast(e instanceof BinaryFile ? `${file.name} isn't a text file, so it wasn't opened.` : `Couldn't open ${file.name}: ${why(e)}`, 'err')
+    if (e instanceof BinaryFile) toast(`${file.name} doesn't look like text. Saving it from here could damage it.`, '', [{ label: 'Open anyway', run: anyway }])
+    else toast(`Couldn't open ${file.name}: ${why(e)}`, 'err')
     return null
   }
 }
 
-export async function openPicked(files: Picked[], pane?: Pane, index?: number) {
+export async function openPicked(files: Picked[], pane?: Pane, index?: number, force = false) {
   for (const f of files) {
-    const doc = (await sameFile(f.handle)) ?? (await read(f))
+    const doc = (await sameFile(f.handle)) ?? (await read(f, force, () => void openPicked([f], undefined, undefined, true)))
     if (!doc) continue
     // Give the highlighter a moment to arrive so the text doesn't flash uncolored
     const colors = setLang(doc, doc.lang)
@@ -78,7 +80,7 @@ export async function save(doc = activeDoc(), as = false): Promise<boolean> {
     let handle = doc.handle
     const elsewhere = as || !handle
     if (canPick && elsewhere) {
-      handle = await pickSave(suggestName(doc))
+      handle = await pickSave(suggestName(doc), handle)
       if (!handle) return false
     }
     if (handle && !elsewhere) {
@@ -90,7 +92,6 @@ export async function save(doc = activeDoc(), as = false): Promise<boolean> {
       if (now && doc.mtime && now.lastModified !== doc.mtime) {
         const pick = await ask('Replace the newer version?', `${doc.name} has changed on disk since you opened it. Saving replaces those changes with yours.`, [
           { label: 'Replace', value: 'go', primary: true },
-          { label: 'Cancel', value: 'no' },
         ])
         if (pick !== 'go') return false
       }
@@ -101,7 +102,6 @@ export async function save(doc = activeDoc(), as = false): Promise<boolean> {
     if (!data) {
       const pick = await ask('Save as UTF-8?', `${doc.title} now has characters that ${ENCODINGS[doc.enc]} can't store.`, [
         { label: 'Save as UTF-8', value: 'go', primary: true },
-        { label: 'Cancel', value: 'no' },
       ])
       if (pick !== 'go') return false
       doc.enc = 'utf8'
@@ -145,14 +145,13 @@ hooks.closing = async (doc) => {
   const pick = await ask(`Save changes to ${doc.title}?`, 'Your changes will be lost if you don’t save them.', [
     { label: 'Save', value: 'save', primary: true },
     { label: 'Don’t save', value: 'drop' },
-    { label: 'Cancel', value: 'no' },
   ])
   return pick === 'save' ? save(doc) : pick === 'drop'
 }
 
 // ------------------------------------------------------------------- changes made by other programs
 async function reload(doc: Doc, file: File, enc?: Encoding) {
-  const got = decode(await file.arrayBuffer(), enc)
+  const got = decode(await file.arrayBuffer(), enc, true)
   const eol = detectEol(got.text)
   replaceText(doc, got.text)
   Object.assign(doc, { enc: got.enc, eol, saved: doc.state.doc, restyled: false, mtime: file.lastModified })
@@ -235,7 +234,7 @@ hooks.loadText = async (doc, byUser) => {
 export async function openDropped(data: DataTransfer, pane: Pane, index?: number, openFolder?: (h: FileSystemDirectoryHandle) => void) {
   const items = [...data.items].filter((i) => i.kind === 'file')
   const files = items.map((i) => i.getAsFile())
-  const handles = await Promise.all(items.map((i) => (i as any).getAsFileSystemHandle?.().catch(() => null) as Promise<FileSystemHandle | null> | undefined))
+  const handles = await Promise.all(desktop ? files.map((f) => f && dropped(f).catch(() => null)) : items.map((i) => (i as any).getAsFileSystemHandle?.().catch(() => null) as Promise<FileSystemHandle | null> | undefined))
   const picked: Picked[] = []
   for (let i = 0; i < items.length; i++) {
     const handle = handles[i] ?? null

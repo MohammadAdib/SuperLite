@@ -1,0 +1,76 @@
+// Automated check of a packaged build, started by scripts/smoke.mjs. Opens the file it's given, types into it, saves,
+// and reports what it saw, with a screenshot.
+'use strict'
+
+const fs = require('node:fs')
+const path = require('node:path')
+
+module.exports = ({ app, windows, out }) => {
+  fs.mkdirSync(out, { recursive: true })
+  const report = { errors: [] }
+  // Milliseconds since the process was created
+  const born = process.getCreationTime() ?? Date.now()
+  const since = (t = Date.now()) => Math.round(t - born)
+  const launch = (report.launch = { main: since() })
+  app.on('browser-window-created', (_e, w) => {
+    launch.window = since()
+    w.once('show', () => (launch.shown = since()))
+  })
+  const finish = (code) => {
+    fs.writeFileSync(path.join(out, 'smoke.json'), JSON.stringify(report, null, 2))
+    app.exit(code)
+  }
+  setTimeout(() => (report.errors.push('timed out'), finish(1)), 60_000)
+  app.on('web-contents-created', (_e, wc) => {
+    wc.on('console-message', (e) => e.level === 'error' && report.errors.push(e.message))
+    wc.on('did-fail-load', (_ev, code, desc, url) => report.errors.push(`${desc} (${code}) ${url}`))
+    wc.on('render-process-gone', (_ev, d) => report.errors.push(`page stopped: ${d.reason}`))
+  })
+  app.whenReady().then(async () => {
+    launch.appReady = since()
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms))
+    while (!windows.size) await wait(20)
+    const [win] = windows.keys()
+    const wc = win.webContents
+    const look = () => wc.executeJavaScript(`(() => {
+      const free = navigator.windowControlsOverlay?.getTitlebarAreaRect()
+      const last = document.querySelector('#layout').getBoundingClientRect(), first = document.querySelector('.logo').getBoundingClientRect()
+      return {
+        tab: document.querySelector('.tab.active .label')?.textContent,
+        text: document.querySelector('.cm-content')?.innerText,
+        colors: new Set([...document.querySelectorAll('.cm-line span')].map((s) => getComputedStyle(s).color)).size,
+        unsaved: !!document.querySelector('.tab.dirty'),
+        toasts: [...document.querySelectorAll('.toast')].map((t) => t.innerText),
+        width: innerWidth,
+        titleBar: free && { x: free.x, width: free.width, height: free.height },
+        barFits: !!free?.width && first.left >= free.x && last.right <= free.x + free.width,
+      }
+    })()`)
+    try {
+      win.setSize(1200, 780)
+      for (;;) {
+        report.page = await look().catch(() => null)
+        if (report.page?.colors > 2) break
+        await wait(50)
+      }
+      const page = await wc.executeJavaScript(`(() => {
+        const at = (e) => e && performance.timeOrigin + e.startTime
+        const nav = performance.getEntriesByType('navigation')[0]
+        return { requested: performance.timeOrigin, html: performance.timeOrigin + nav.responseEnd, painted: at(performance.getEntriesByName('first-paint')[0]), script: at(performance.getEntriesByName('script')[0]), ready: at(performance.getEntriesByName('ready')[0]) }
+      })()`)
+      for (const [k, t] of Object.entries(page)) if (t) launch[k] = since(t)
+      wc.focus()
+      wc.sendInputEvent({ type: 'char', keyCode: '#' })
+      await wait(300)
+      const mod = process.platform === 'darwin' ? 'meta' : 'control'
+      for (const type of ['keyDown', 'keyUp']) wc.sendInputEvent({ type, keyCode: 'S', modifiers: [mod] })
+      await wait(1000)
+      report.page = await look()
+      fs.writeFileSync(path.join(out, 'smoke.png'), (await wc.capturePage()).toPNG())
+      finish(report.errors.length ? 1 : 0)
+    } catch (err) {
+      report.errors.push(String(err))
+      finish(1)
+    }
+  })
+}

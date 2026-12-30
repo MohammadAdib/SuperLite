@@ -3,6 +3,8 @@
 //   text     the text of open documents, including unsaved changes, by document id
 //   recent   recently opened files (their handles, never their contents)
 
+import { thaw } from './disk'
+
 type Store = 'windows' | 'text' | 'recent'
 let db: IDBDatabase | null = null
 const opening = new Promise<IDBDatabase>((res, rej) => {
@@ -41,7 +43,8 @@ const MAX_RECENT = 20
 const HINT = 'superlite.recent'
 
 export async function recents(): Promise<Recent[]> {
-  return (await tx<Recent[]>(['recent'], 'readonly', (s) => s('recent').getAll()).catch(() => [])).sort((a, b) => b.at - a.at)
+  const all = await tx<Recent[]>(['recent'], 'readonly', (s) => s('recent').getAll()).catch(() => [])
+  return all.map((r) => ({ ...r, handle: thaw(r.handle) })).sort((a, b) => b.at - a.at)
 }
 export async function addRecent(handle: FileSystemHandle) {
   const all = await recents()

@@ -1,5 +1,6 @@
 // Installs the service worker and tells the user about new versions. Nothing reloads by itself, ever:
 // a new version waits until the user says so, or until every SuperLite window has been closed.
+import { desktop } from './disk'
 import { toast } from './dom'
 import { flush } from './session'
 import { pwa } from './commands'
@@ -10,9 +11,9 @@ let hide: (() => void) | null = null
 let accepted = false
 const watched = new WeakSet<ServiceWorker>()
 
-function prompt(text: string, apply: () => void) {
+function prompt(text: string, apply: () => void, label = 'Reload') {
   hide?.()
-  hide = toast(`${text} Your tabs and unsaved text will still be here.`, 'ok', [{ label: 'Reload', primary: true, run: () => void flush().then(apply) }, { label: 'Later' }])
+  hide = toast(`${text} Your tabs and unsaved text will still be here.`, 'ok', [{ label, primary: true, run: () => void flush().then(apply) }, { label: 'Later' }])
 }
 
 /** Follows a new version from download to takeover. */
@@ -38,7 +39,22 @@ const offer = (w: ServiceWorker) =>
     w.postMessage('activate') // it then takes over, and `follow` reloads the page
   })
 
+/** The desktop app updates from GitHub Releases. An update that's put off is installed when the app closes. */
+function startDesktopUpdates() {
+  desktop!.onUpdate(({ state, version, url }) => {
+    if (state === 'ready') prompt(`SuperLite ${version} is ready.`, () => desktop!.restartToUpdate(), 'Restart and update')
+    else toast(`SuperLite ${version} is out.`, 'ok', [{ label: 'Download', primary: true, run: () => window.open(url) }, { label: 'Later' }])
+  })
+  pwa.check = async () => {
+    const found = await desktop!.checkForUpdates()
+    if (found === 'latest') toast('You have the latest version.', 'ok')
+    else if (found === 'failed') toast('Couldn’t look for updates. Check your connection and try again.')
+    else toast('Getting the new version…', 'ok')
+  }
+}
+
 export async function startUpdates() {
+  if (desktop) return startDesktopUpdates()
   const sw = navigator.serviceWorker
   if (!sw || import.meta.env.DEV) return
   const reg = await sw.register(`${import.meta.env.BASE_URL}sw.js`, { scope: import.meta.env.BASE_URL, updateViaCache: 'none' })

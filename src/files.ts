@@ -1,6 +1,8 @@
 // Reading and writing files without changing anything the user didn't: encoding, byte order mark and
 // line endings are detected on open and put back on save.
 
+import { desktop, diskFile, pathOf, pickPaths } from './disk'
+
 export type Eol = '\n' | '\r\n' | '\r'
 export const EOLS: Record<Eol, string> = { '\n': 'LF', '\r\n': 'CRLF', '\r': 'CR' }
 export const ENCODINGS = { utf8: 'UTF-8', utf8bom: 'UTF-8 with BOM', utf16le: 'UTF-16 LE', utf16be: 'UTF-16 BE', latin: 'Western (Windows 1252)' } as const
@@ -8,12 +10,12 @@ export type Encoding = keyof typeof ENCODINGS
 const LABEL: Record<Encoding, string> = { utf8: 'utf-8', utf8bom: 'utf-8', utf16le: 'utf-16le', utf16be: 'utf-16be', latin: 'windows-1252' }
 
 /** File System Access API (Chrome, Edge). Elsewhere files open through an <input> and save as downloads. */
-export const canPick = 'showOpenFilePicker' in window
-export const canPickFolder = 'showDirectoryPicker' in window
+export const canPick = !!desktop || 'showOpenFilePicker' in window
+export const canPickFolder = !!desktop || 'showDirectoryPicker' in window
 
 export class BinaryFile extends Error {}
 
-function guess(b: Uint8Array): Encoding {
+function guess(b: Uint8Array, force: boolean): Encoding {
   if (b[0] === 0xef && b[1] === 0xbb && b[2] === 0xbf) return 'utf8bom'
   if (b[0] === 0xff && b[1] === 0xfe) return 'utf16le'
   if (b[0] === 0xfe && b[1] === 0xff) return 'utf16be'
@@ -25,11 +27,13 @@ function guess(b: Uint8Array): Encoding {
   if (!even && !odd) return 'utf8'
   if (!even && odd > n / 5) return 'utf16le'
   if (!odd && even > n / 5) return 'utf16be'
+  if (force) return 'utf8'
   throw new BinaryFile()
 }
 
-export function decode(bytes: ArrayBuffer, as?: Encoding): { text: string; enc: Encoding } {
-  const enc = as ?? guess(new Uint8Array(bytes))
+/** Throws BinaryFile if it doesn't look like text, unless `force`d. */
+export function decode(bytes: ArrayBuffer, as?: Encoding, force = false): { text: string; enc: Encoding } {
+  const enc = as ?? guess(new Uint8Array(bytes), force)
   if (enc === 'utf8' && !as) {
     try {
       return { text: new TextDecoder('utf-8', { fatal: true }).decode(bytes), enc }
@@ -111,7 +115,7 @@ export interface Picked { file: File; handle: FileSystemFileHandle | null }
 export async function pickFiles(): Promise<Picked[]> {
   if (canPick) {
     try {
-      const hs: FileSystemFileHandle[] = await (window as any).showOpenFilePicker({ multiple: true })
+      const hs: FileSystemFileHandle[] = desktop ? (await pickPaths('files')).map(diskFile) : await (window as any).showOpenFilePicker({ multiple: true })
       return Promise.all(hs.map(async (handle) => ({ file: await handle.getFile(), handle })))
     } catch (e) {
       if ((e as Error).name === 'AbortError') return []
@@ -128,7 +132,12 @@ export async function pickFiles(): Promise<Picked[]> {
   })
 }
 
-export async function pickSave(name: string): Promise<FileSystemFileHandle | null> {
+/** `old` is the file being saved under a new name; the desktop app's dialog starts in its folder. */
+export async function pickSave(name: string, old: FileSystemFileHandle | null): Promise<FileSystemFileHandle | null> {
+  if (desktop) {
+    const [path] = await pickPaths('save', pathOf(old) ?? name)
+    return path ? diskFile(path) : null
+  }
   try {
     return await (window as any).showSaveFilePicker({ suggestedName: name })
   } catch (e) {

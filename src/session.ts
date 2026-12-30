@@ -1,5 +1,6 @@
 // Keeps the window as it was: panes, tabs, cursors and unsaved text come back on the next launch.
 import type { Text } from '@codemirror/state'
+import { pathOf, thaw } from './disk'
 import { toast } from './dom'
 import type { Encoding, Eol, Indent } from './files'
 import { langById } from './languages'
@@ -46,7 +47,7 @@ const known = new Set<string>()
 function revive(d: SavedDoc): Doc {
   known.add(d.id)
   const { lang, pinned, ...rest } = d
-  return new Doc({ ...rest, lang: langById(lang), langPinned: pinned, loaded: false, saved: null })
+  return new Doc({ ...rest, handle: thaw(d.handle), lang: langById(lang), langPinned: pinned, loaded: false, saved: null })
 }
 
 // A closing page can disappear before the database has finished, so whatever isn't confirmed by then also goes to
@@ -59,9 +60,9 @@ async function load(window: string): Promise<SavedWindow | undefined> {
   const raw = localStorage.getItem(rescueKey(window))
   if (!raw) return win
   const late: Rescue = JSON.parse(raw)
-  // File handles can't be written as text, so they come from the database
-  late.win.folder = win?.folder ?? null
-  for (const d of late.win.docs) d.handle = win?.docs.find((x) => x.id === d.id)?.handle ?? null
+  // A browser's file handles can't be written as text, so they come from the database
+  if (!pathOf(late.win.folder)) late.win.folder = win?.folder ?? null
+  for (const d of late.win.docs) if (!pathOf(d.handle)) d.handle = win?.docs.find((x) => x.id === d.id)?.handle ?? null
   await tx(['windows', 'text'], 'readwrite', (s) => {
     s('windows').put(late.win, window)
     for (const [doc, text] of Object.entries(late.text)) s('text').put(text, doc)
@@ -73,7 +74,7 @@ async function load(window: string): Promise<SavedWindow | undefined> {
 export async function restore() {
   await claim().catch(() => {})
   const win = await load(id).catch(() => undefined)
-  folder = win?.folder ?? null
+  folder = thaw(win?.folder ?? null)
   return { tree: win?.tree ?? null, active: win?.active ?? 0, folder, docs: new Map((win?.docs ?? []).map((d) => [d.id, revive(d)])) }
 }
 export const storedText = (docId: string) => tx<string | undefined>(['text'], 'readonly', (s) => s('text').get(docId)).catch(() => undefined)

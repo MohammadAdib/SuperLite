@@ -70,8 +70,8 @@ export function toast(text: string, kind: '' | 'ok' | 'err' = '', actions: Actio
 // ------------------------------------------------------------------- dialogs
 let openDialog: (() => void) | null = null
 export const dialogOpen = () => !!openDialog
-/** A modal box. Resolves with the picked button's value, or null for Escape and clicks outside. */
-export function ask<T extends string>(title: string, body: string | Node, buttons: { label: string; value: T; primary?: boolean }[]): Promise<T | null> {
+/** A modal box. Resolves with the picked button's value, or null if it's closed with the X, Escape or a click outside. */
+export function ask<T extends string>(title: string, body: string | Node, buttons: { label: string; value: T; primary?: boolean }[] = []): Promise<T | null> {
   openDialog?.()
   const back = document.activeElement as HTMLElement | null
   return new Promise((resolve) => {
@@ -86,7 +86,10 @@ export function ask<T extends string>(title: string, body: string | Node, button
     }
     const row = h('div', { class: 'row-btns' })
     for (const b of buttons) row.append(h('button', { class: `btn ${b.primary ? 'primary' : ''}`, onclick: () => done(b.value) }, b.label))
-    const box = h('div', { class: 'box', role: 'dialog', 'aria-modal': 'true', 'aria-label': title }, h('h3', {}, title), typeof body === 'string' ? h('p', {}, body) : body, row)
+    const x = h('button', { class: 'ico', title: 'Close (Esc)', 'aria-label': 'Close', html: icon('close'), onclick: () => done(null) })
+    // Only the middle scrolls; the title and buttons stay put
+    const middle = h('div', { class: 'box-body', tabindex: '-1' }, typeof body === 'string' ? h('p', {}, body) : body)
+    const box = h('div', { class: 'box', role: 'dialog', 'aria-modal': 'true', 'aria-label': title }, h('div', { class: 'box-head' }, h('h3', {}, title), x), middle, buttons.length ? row : null)
     const modal = h('div', { class: 'modal', onpointerdown: (e: Event) => e.target === modal && done(null) }, box)
     const key = (e: KeyboardEvent) => {
       if (e.key === 'Escape') done(null)
@@ -95,7 +98,7 @@ export function ask<T extends string>(title: string, body: string | Node, button
         const at = all.indexOf(document.activeElement as HTMLElement)
         all[(at + (e.shiftKey ? all.length - 1 : 1)) % all.length]?.focus()
       } else if ((e.key === 'Enter' || e.key === ' ') && box.contains(document.activeElement)) return
-      else if (!e.key.startsWith('Arrow') && !e.key.startsWith('Page')) return e.stopPropagation()
+      else if (!/^(Arrow|Page|Home|End)/.test(e.key)) return e.stopPropagation()
       else return
       e.preventDefault()
       e.stopPropagation()
@@ -105,6 +108,6 @@ export function ask<T extends string>(title: string, body: string | Node, button
     document.body.append(modal)
     void anim(modal, [{ opacity: 0 }, { opacity: 1 }], 160)
     void anim(box, [{ opacity: 0, transform: 'translateY(8px) scale(.98)' }, { opacity: 1, transform: 'none' }], 160)
-    ;(row.querySelector<HTMLElement>('.primary') ?? row.querySelector<HTMLElement>('button'))?.focus()
+    ;(row.querySelector<HTMLElement>('.primary') ?? middle).focus()
   })
 }

@@ -6,6 +6,7 @@ import { findNext, findPrevious, selectNextOccurrence, selectSelectionMatches } 
 import { EditorSelection } from '@codemirror/state'
 import type { EditorView } from '@codemirror/view'
 import { open, openHandle, revert, save, saveAll, saveWith, setEol } from './actions'
+import { desktop } from './disk'
 import { ask, dialogOpen, h, isMac, toast } from './dom'
 import { ENCODINGS, EOLS, canPickFolder, hasPermission } from './files'
 import type { Encoding, Eol } from './files'
@@ -32,7 +33,7 @@ export interface Command {
 }
 
 const url = import.meta.env.BASE_URL
-export const installed = () => matchMedia('(display-mode: standalone), (display-mode: window-controls-overlay)').matches || (navigator as any).standalone === true
+export const installed = () => !!desktop || matchMedia('(display-mode: standalone), (display-mode: window-controls-overlay)').matches || (navigator as any).standalone === true
 
 /** Filled in by main.ts. */
 export const pwa: { install: (() => void) | null; check: (() => Promise<void>) | null } = { install: null, check: null }
@@ -138,7 +139,7 @@ const C: Record<string, Command> = {
   save: { title: 'Save', keys: ['Mod-s'], run: () => save() },
   saveAs: { title: 'Save As…', also: 'rename export', keys: ['Mod-Shift-s'], run: () => save(undefined, true) },
   saveAll: { title: 'Save All', keys: ['Mod-Alt-s'], run: saveAll },
-  newWindow: { title: 'New Window', keys: ['app:Mod-Shift-n', 'Alt-Shift-n'], run: () => window.open(url, '_blank', installed() ? `width=${outerWidth},height=${outerHeight}` : '') },
+  newWindow: { title: 'New Window', keys: ['app:Mod-Shift-n', 'Alt-Shift-n'], run: () => desktop ? desktop.newWindow() : window.open(url, '_blank', installed() ? `width=${outerWidth},height=${outerHeight}` : '') },
   close: { title: 'Close File', also: 'tab', keys: ['app:Mod-w', 'Alt-w'], run: () => ws.activeTab() && ws.closeTab(ws.activeTab()!) },
   reopen: { title: 'Reopen Closed File', also: 'tab undo close', keys: ['app:Mod-Shift-t', 'Alt-Shift-t'], run: ws.reopenClosed },
   revert: { title: 'Revert File', also: 'reload discard', run: () => revert() },
@@ -311,7 +312,7 @@ export const encodings = (run: (e: Encoding) => void) => (): Item[] =>
   (Object.keys(ENCODINGS) as Encoding[]).map((e) => ({ label: ENCODINGS[e], checked: ws.activeDoc()?.enc === e, run: () => run(e) }))
 export const reopenWith = encodings((e) => {
   const doc = ws.activeDoc()
-  if (doc?.dirty) void ask(`Read ${doc.title} again?`, 'Reopening with another encoding replaces your unsaved changes.', [{ label: 'Reopen', value: 'go', primary: true }, { label: 'Cancel', value: 'no' }]).then((r) => r === 'go' && revert(e))
+  if (doc?.dirty) void ask(`Read ${doc.title} again?`, 'Reopening with another encoding replaces your unsaved changes.', [{ label: 'Reopen', value: 'go', primary: true }]).then((r) => r === 'go' && revert(e))
   else void revert(e)
 })
 export const lineEndings = (): Item[] => [
@@ -345,5 +346,5 @@ function showKeys() {
   ]
   const list = Object.entries(C).filter(([id, c]) => c.keys && !c.hidden?.() && keyOf(id))
   const row = (k: string, what: string) => h('div', {}, h('span', {}, what), h('kbd', {}, k))
-  void ask('Keyboard shortcuts', h('div', { class: 'keys' }, ...mouse.map(([k, w]) => row(k, w)), ...list.map(([id, c]) => row(keyOf(id), c.title.replace('…', '')))), [{ label: 'Close', value: 'ok' }])
+  void ask('Keyboard shortcuts', h('div', { class: 'keys' }, ...mouse.map(([k, w]) => row(k, w)), ...list.map(([id, c]) => row(keyOf(id), c.title.replace('…', '')))))
 }

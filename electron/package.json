@@ -1,0 +1,23 @@
+{
+  "name": "superlite-desktop",
+  "productName": "SuperLite",
+  "version": "1.0.0",
+  "description": "A super lightweight text and code editor that opens instantly",
+  "author": "Mohammad Adib",
+  "homepage": "https://mohammadadib.github.io/SuperLite/",
+  "private": true,
+  "main": "main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "pack": "electron-builder --config electron-builder.mjs --dir --publish never",
+    "dist": "electron-builder --config electron-builder.mjs --publish never",
+    "smoke": "node scripts/smoke.mjs"
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11"
+  },
+  "devDependencies": {
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0"
+  }
+}

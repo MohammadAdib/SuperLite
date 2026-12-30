@@ -1,5 +1,6 @@
 // The folder tree on the left. Folders are read as they're opened, so big projects cost nothing up front.
 import { openHandle } from './actions'
+import { desktop, diskFolder, pickPaths } from './disk'
 import { $, anim, h, icon, toast } from './dom'
 import { hasPermission } from './files'
 import { setFolder } from './session'
@@ -95,7 +96,9 @@ export async function openFolder(dir: FileSystemDirectoryHandle) {
 }
 export async function pickFolder() {
   try {
-    await openFolder(await (window as any).showDirectoryPicker())
+    if (!desktop) return await openFolder(await (window as any).showDirectoryPicker())
+    const [path] = await pickPaths('folder')
+    if (path) await openFolder(diskFolder(path))
   } catch (e) {
     if ((e as Error).name !== 'AbortError') toast(`Couldn't open the folder: ${(e as Error).message}`, 'err')
   }

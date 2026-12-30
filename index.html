@@ -16,11 +16,12 @@
       // Theme, side bar and start screen are settled before the first paint, so nothing flashes or shifts
       try {
         const root = document.documentElement
+        if (window.desktop) root.classList.add('own-bar')
         const s = JSON.parse(localStorage.getItem('superlite.settings') || '{}')
         if (/^\w+$/.test(s.theme || '')) root.className = `theme-${s.theme} booting`
         if (s.sidebar && 'showDirectoryPicker' in window) root.classList.add('side')
         if (s.sidebarWidth) root.style.setProperty('--side', `${+s.sidebarWidth}px`)
-        if (!localStorage.getItem('superlite.busy')) root.classList.add('home')
+        if (!localStorage.getItem('superlite.busy') && !location.search.startsWith('?open')) root.classList.add('home')
         if (localStorage.getItem('superlite.recent')) root.classList.add('has-recent')
       } catch {}
     </script>

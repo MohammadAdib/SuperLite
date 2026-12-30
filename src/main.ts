@@ -1,6 +1,8 @@
 import './style.css'
 import { checkDisk, openDropped, openHandle, openPicked, open as openFiles } from './actions'
 import { MENUS, eolName, exec, installed, item, keyOf, layouts, lineEndings, pwa, reopenWith, stale } from './commands'
+import { desktop, diskFile, diskFolder, pathOf } from './disk'
+import type { DiskPath } from './disk'
 import { $, calm, dialogOpen, h, toast } from './dom'
 import { acceptFiles } from './drag'
 import { setMinimap } from './editor'
@@ -29,6 +31,9 @@ function look() {
   root.style.setProperty('--side', `${settings.sidebarWidth}px`)
   root.classList.toggle('side', settings.sidebar && canPickFolder)
   $<HTMLMetaElement>('meta[name=theme-color]').content = getComputedStyle(root).getPropertyValue('--bar').trim()
+  // The desktop app's window buttons are drawn by the system, over our top bar
+  const css = getComputedStyle(root)
+  desktop?.look({ ink: css.getPropertyValue('--muted').trim(), back: css.getPropertyValue('--bar').trim() })
 }
 const loadMinimap = () => import('./minimap').then((m) => setMinimap(m.minimap), stale)
 onSettings((p) => {
@@ -75,6 +80,7 @@ hooks.tabMenu = (tab: Tab, e) => {
   const { pane } = tab
   const at = pane.tabs.indexOf(tab)
   const others = allPanes().filter((p) => p !== pane)
+  const path = pathOf(tab.doc.handle)
   void activate(tab)
   openMenu(
     [
@@ -89,6 +95,7 @@ hooks.tabMenu = (tab: Tab, e) => {
       item('save'),
       item('saveAs'),
       { label: 'Copy File Name', disabled: !tab.doc.name, run: () => void navigator.clipboard.writeText(tab.doc.name) },
+      ...(path ? [{ label: 'Copy Path', run: () => void navigator.clipboard.writeText(path) }, { label: desktop!.platform === 'darwin' ? 'Reveal in Finder' : 'Show in Folder', run: () => desktop!.reveal(path) }] : []),
     ],
     { x: e.clientX, y: e.clientY },
   )
@@ -99,13 +106,15 @@ hooks.failedLang = (l) => l.id !== 'text' && stale()
 const [pos, indent, enc, eol, lang] = ['#s-pos', '#s-indent', '#s-enc', '#s-eol', '#s-lang'].map((s) => $(s))
 const put = (el: HTMLElement, text: string) => el.textContent !== text && (el.textContent = text)
 let queued = 0
+/** The desktop app was started with a file: no start screen while it's on its way. */
+let launching = location.search.startsWith('?open')
 function status() {
   queued ||= requestAnimationFrame(() => {
     queued = 0
     const pane = activePane()
     const doc = activeDoc()
     document.title = doc && !(doc.empty && allTabs().length === 1) ? `${doc.dirty ? '• ' : ''}${doc.title} - SuperLite` : 'SuperLite'
-    const home = allTabs().length === 1 && !!doc?.empty
+    const home = !launching && allTabs().length === 1 && !!doc?.empty
     root.classList.toggle('home', home)
     remember('busy', home ? '' : '1')
     if (!doc || !pane.shown) return [pos, indent, enc, eol, lang].forEach((el) => put(el, ''))
@@ -158,6 +167,21 @@ window.addEventListener('keydown', () => {
   if (document.activeElement === document.body && !dialogOpen() && !menuOpen()) activePane()?.view.focus()
 }, true)
 
+// Browsers have a menu for this, but the desktop app has to bring its own
+if (desktop)
+  window.addEventListener('contextmenu', (e) => {
+    if (e.defaultPrevented || !(e.target as HTMLElement).closest('.cm-content')) return // text fields get the system's menu
+    e.preventDefault()
+    openMenu([item('cut'), item('copy'), item('paste'), '-', item('selectAll'), '-', item('find'), item('replace'), '-', item('symbol'), item('palette')], { x: e.clientX, y: e.clientY })
+  })
+
+/** Files and folders handed to the desktop app by the system. */
+async function openPaths(paths: DiskPath[]) {
+  for (const { path, kind } of paths)
+    if (kind === 'file') await openHandle(diskFile(path))
+    else await import('./sidebar').then((m) => m.openFolder(diskFolder(path)), stale)
+}
+
 // ------------------------------------------------------------------- install
 const installBtn = $('#install')
 window.addEventListener('beforeinstallprompt', (e) => {
@@ -178,15 +202,25 @@ try {
 } catch { /* storage blocked */ }
 const map = settings.minimap ? import('./minimap').then((m) => setMinimap(m.minimap)).catch(() => {}) : null
 
+const launched = desktop?.ready()
+
 void session.restore().then(async (last) => {
   if (map) await map
   await build(last.tree, last.docs, last.active)
+  const paths = (await launched) ?? []
+  if (paths.length) {
+    if (!activeTab()) newFile()
+    await openPaths(paths)
+  }
+  launching = false
   root.classList.remove('booting')
   activePane().view.focus()
   status()
   performance.mark('ready')
   session.start()
   if (!activeTab()) newFile()
+  desktop?.onOpen((more) => void openPaths(more))
+  desktop?.onClosing(session.flush)
 
   // Installed app: "Open with SuperLite" and files dropped on its icon
   ;(window as any).launchQueue?.setConsumer(async ({ files }: { files?: FileSystemFileHandle[] }) => {
@@ -201,7 +235,7 @@ void session.restore().then(async (last) => {
     void drawRecents()
     void checkDisk()
     void import('./update').then((m) => m.startUpdates()).catch(() => {})
-    if (canPickFolder && (settings.sidebar || last.folder)) void import('./sidebar').then((m) => m.start(last.folder), stale)
+    if (canPickFolder && (settings.sidebar || last.folder) && !paths.some((p) => p.kind === 'directory')) void import('./sidebar').then((m) => m.start(last.folder), stale)
     // Asks the browser not to clear unsaved text when it needs space. Chrome decides by itself; Firefox would ask.
     if ('userAgentData' in navigator) void navigator.storage?.persist?.()
   })
