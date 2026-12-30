@@ -139,16 +139,16 @@ class Minimap {
       const b = view.lineBlockAtHeight(at)
       return doc.lineAt(b.from).number - 1 + (b.height ? Math.max(0, Math.min(1, (at - b.top) / b.height)) : 0)
     }
-    const lineHeight = view.defaultLineHeight
     const end = view.lineBlockAt(doc.length).bottom
-    const top = Math.min(doc.lines - 1, Math.max(0, lineAt(y)))
-    // Past the last line there is empty space to scroll through; count it as lines so the slider keeps its size
-    const seen = Math.max(1, lineAt(Math.min(end, y + page)) - top + Math.max(0, y + page - end) / lineHeight)
-    const total = (doc.lines - 1 + page / lineHeight) * row
+    /** The line at the top of the window once it's scrolled all the way down; 0 if the whole file fits. */
+    const last = Math.max(0, lineAt(end + view.documentPadding.bottom - page))
+    const top = Math.min(last, Math.max(0, lineAt(y)))
+    const seen = Math.max(1, lineAt(Math.min(end, y + page)) - top)
+    const total = doc.lines * row
     const height = Math.max(0, Math.min(total, page - 2 * (MARGIN + PAD)))
     // The map and the slider both run on the line at the top of the window, so they can't drift apart:
-    // on the first line both are at the top, on the last both are at the bottom
-    const pace = doc.lines > 1 ? row - (total - height) / (doc.lines - 1) : row
+    // at the start of the file both are at the top, at the end both are at the bottom
+    const pace = last ? row - (total - height) / last : row
     return { row, height, top, seen, pace, off: top * (row - pace) }
   }
 
@@ -159,8 +159,10 @@ class Minimap {
     const dpr = devicePixelRatio || 1
     this.dom.classList.toggle('none', !doc.length)
     this.inner.style.height = `${height}px`
-    this.slider.style.height = `${seen * row}px`
-    this.slider.style.transform = `translateY(${top * pace}px)`
+    // Lines of different heights (wrapped ones) make `seen` vary, and rounding must not push the slider out of the card
+    const tall = Math.min(height, seen * row)
+    this.slider.style.height = `${tall}px`
+    this.slider.style.transform = `translateY(${Math.min(height - tall, top * pace)}px)`
     const from = Math.floor(off / row)
     const to = Math.min(doc.lines, Math.ceil((off + height) / row))
     const d = this.drawn

@@ -5,7 +5,7 @@ import { bracketMatching, codeFolding, foldGutter, foldKeymap, indentOnInput, in
 import { highlightSelectionMatches } from '@codemirror/search'
 import { Compartment, EditorSelection, EditorState } from '@codemirror/state'
 import type { Extension } from '@codemirror/state'
-import { EditorView, crosshairCursor, drawSelection, dropCursor, highlightActiveLine, highlightActiveLineGutter, highlightSpecialChars, keymap, lineNumbers, rectangularSelection, scrollPastEnd, tooltips } from '@codemirror/view'
+import { EditorView, crosshairCursor, drawSelection, dropCursor, highlightActiveLine, highlightActiveLineGutter, highlightSpecialChars, keymap, lineNumbers, rectangularSelection, tooltips } from '@codemirror/view'
 import type { Command } from '@codemirror/view'
 import type { Indent } from './files'
 import type { Lang } from './languages'
@@ -58,7 +58,6 @@ const base: Extension = [
   crosshairCursor(),
   highlightActiveLine(),
   highlightSelectionMatches({ minSelectionLength: 2 }),
-  scrollPastEnd(),
   findPanel,
   tooltips({ parent: document.body }), // panes clip what they contain
   EditorView.contentAttributes.of({ 'aria-label': 'Editor' }),

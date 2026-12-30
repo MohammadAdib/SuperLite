@@ -70,6 +70,7 @@ export function suggestName(doc: Doc) {
   return base + (lang === PLAIN ? '.txt' : extFor(lang))
 }
 const saving = new Set<Doc>()
+const recheck = new Set<Doc>()
 
 export async function save(doc = activeDoc(), as = false): Promise<boolean> {
   if (!doc || saving.has(doc)) return false
@@ -109,7 +110,8 @@ export async function save(doc = activeDoc(), as = false): Promise<boolean> {
     }
     if (handle) {
       const file = await write(handle, data)
-      doc.mtime = file.lastModified
+      // Another size means another program has already written to it again. That's a change to pick up, not this save.
+      doc.mtime = file.size === data.size ? file.lastModified : -1
       doc.handle = handle
       doc.name = handle.name
     } else {
@@ -135,6 +137,7 @@ export async function save(doc = activeDoc(), as = false): Promise<boolean> {
     return false
   } finally {
     saving.delete(doc)
+    if (recheck.delete(doc)) void checkDisk([doc])
   }
 }
 export async function saveAll() {
@@ -161,6 +164,7 @@ async function reload(doc: Doc, file: File, enc?: Encoding) {
 const told = new Map<Doc, number>()
 export async function checkDisk(docs = allDocs()) {
   for (const doc of docs) {
+    if (saving.has(doc)) recheck.add(doc)
     if (!doc.handle || !doc.loaded || saving.has(doc) || !(await hasPermission(doc.handle, 'read').catch(() => false))) continue
     let file: File
     try {
