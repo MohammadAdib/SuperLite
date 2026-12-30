@@ -146,6 +146,8 @@ main { flex: 1; min-height: 0; display: flex; position: relative; }
 .tab .x svg { width: 14px; height: 14px; opacity: 0; scale: .6; }
 .tab .x i { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); opacity: 0; scale: 0; }
 .tab:hover .x svg, .tab.active:not(.dirty) .x svg { opacity: .75; scale: 1; }
+.tab .x:disabled { pointer-events: none; } /* the tab itself still gets drags and middle clicks there */
+.tab.active .x:disabled svg, .tab:hover .x:disabled svg { opacity: .25; }
 .tab .x:hover { background: var(--hover); }
 .tab .x:hover svg { opacity: 1; }
 .tab.dirty:not(:hover) .x i { opacity: .85; scale: 1; }

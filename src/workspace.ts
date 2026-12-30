@@ -164,13 +164,14 @@ export class Tab {
   sel: [number, number][] | null = null
   el: HTMLElement
   private label = h('span', { class: 'label' })
+  private shut = h('button', { class: 'x', tabindex: '-1', 'aria-label': 'Close tab', html: icon('close') + '<i></i>', onclick: () => void closeTab(this) }) as HTMLButtonElement
   constructor(public doc: Doc) {
     this.el = h(
       'div',
       // Swallowing mousedown keeps the focus in the editor
       { class: 'tab', role: 'tab', onmousedown: (e: Event) => e.preventDefault() },
       this.label,
-      h('button', { class: 'x', tabindex: '-1', 'aria-label': 'Close tab', html: icon('close') + '<i></i>', onclick: () => void closeTab(this) }),
+      this.shut,
     )
     this.el.addEventListener('pointerdown', (e) => {
       if ((e.target as HTMLElement).closest('.x')) return
@@ -189,6 +190,8 @@ export class Tab {
     if (this.label.textContent !== doc.title) this.label.textContent = doc.title
     this.el.title = doc.name || 'Not saved to a file yet'
     this.el.classList.toggle('dirty', doc.dirty)
+    // Untitled and empty: there's nothing to close yet
+    this.shut.disabled = !doc.name && !doc.dirty
     this.el.classList.toggle('active', active)
     this.el.setAttribute('aria-selected', String(active))
   }
