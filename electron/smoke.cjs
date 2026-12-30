@@ -53,10 +53,12 @@ module.exports = ({ app, windows, out }) => {
         if (report.page?.colors > 2) break
         await wait(50)
       }
-      const page = await wc.executeJavaScript(`(() => {
+      // Having the file isn't enough: it has to be on the screen, which can take a build machine without a GPU a while
+      const page = await wc.executeJavaScript(`(async () => {
+        while (!performance.getEntriesByName('first-contentful-paint').length) await new Promise((r) => setTimeout(r, 20))
         const at = (e) => e && performance.timeOrigin + e.startTime
         const nav = performance.getEntriesByType('navigation')[0]
-        return { requested: performance.timeOrigin, html: performance.timeOrigin + nav.responseEnd, painted: at(performance.getEntriesByName('first-paint')[0]), script: at(performance.getEntriesByName('script')[0]), ready: at(performance.getEntriesByName('ready')[0]) }
+        return { requested: performance.timeOrigin, html: performance.timeOrigin + nav.responseEnd, painted: at(performance.getEntriesByName('first-contentful-paint')[0]), ready: at(performance.getEntriesByName('ready')[0]) }
       })()`)
       for (const [k, t] of Object.entries(page)) if (t) launch[k] = since(t)
       wc.focus()
@@ -66,7 +68,10 @@ module.exports = ({ app, windows, out }) => {
       for (const type of ['keyDown', 'keyUp']) wc.sendInputEvent({ type, keyCode: 'S', modifiers: [mod] })
       await wait(1000)
       report.page = await look()
-      fs.writeFileSync(path.join(out, 'smoke.png'), (await wc.capturePage()).toPNG())
+      // Fails if it's asked for between frames
+      let shot = null
+      for (let i = 0; !shot; i++) shot = await wc.capturePage().catch((err) => (i < 20 ? wait(250) : Promise.reject(err)))
+      fs.writeFileSync(path.join(out, 'smoke.png'), shot.toPNG())
       finish(report.errors.length ? 1 : 0)
     } catch (err) {
       report.errors.push(String(err))

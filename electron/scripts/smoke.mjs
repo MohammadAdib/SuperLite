@@ -33,6 +33,7 @@ const saved = fs.readFileSync(file, 'utf8')
 const checks = {
   'no errors': run.status === 0 && report?.errors.length === 0,
   'the file opened, in color': report?.page?.tab === 'hello world.py' && report.page.colors > 2,
+  'it was drawn on the screen': report?.launch?.painted > 0,
   'typing and saving changed only what was typed': saved === '#' + text && !report?.page?.unsaved,
   'the top bar is the title bar, clear of the window buttons': report?.page?.barFits === true,
 }
