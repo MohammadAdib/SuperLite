@@ -2,7 +2,7 @@
   "name": "superlite-desktop",
   "productName": "SuperLite",
   "version": "1.0.0",
-  "description": "A super lightweight text and code editor that opens instantly",
+  "description": "A super lightweight text and code editor",
   "author": "Mohammad Adib",
   "homepage": "https://mohammadadib.github.io/SuperLite/",
   "private": true,

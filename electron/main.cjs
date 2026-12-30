@@ -31,7 +31,10 @@ app.commandLine.appendSwitch('enable-features', 'NetworkServiceInProcess2')
 const smoke = process.env.SUPERLITE_SMOKE
 /** Tests keep their own settings, and their windows don't take the focus from whatever you're doing. */
 const testing = process.env.SUPERLITE_DATA
-if (testing) app.setPath('userData', path.resolve(testing))
+if (testing) {
+  app.setPath('userData', path.resolve(testing))
+  app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion') // they still draw behind other windows
+}
 
 // ------------------------------------------------------------------ files on the command line, one instance
 /** Files and folders named on a command line. */

@@ -22,7 +22,7 @@ export default {
   // No fileAssociations here: on Windows electron-builder would make SuperLite the default for every type, and
   // double-clicking a .bat or .js would stop running it. build/installer.nsh adds it to "Open with" instead.
   win: { icon: 'build/icon.ico', target: 'nsis', extraResources: [{ from: 'build/file.ico', to: 'file.ico' }] },
-  nsis: { oneClick: true, perMachine: false, artifactName: 'SuperLite-Setup-${version}.${ext}', shortcutName: 'SuperLite', include: 'build/installer.nsh' },
+  nsis: { oneClick: true, perMachine: false, artifactName: 'SuperLite-Setup-${version}.${ext}', shortcutName: 'SuperLite', uninstallDisplayName: 'SuperLite', include: 'build/installer.nsh' },
 
   mac: {
     icon: 'build/icon-mac.png',
