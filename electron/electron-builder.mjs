@@ -21,7 +21,14 @@ export default {
 
   // No fileAssociations here: on Windows electron-builder would make SuperLite the default for every type, and
   // double-clicking a .bat or .js would stop running it. build/installer.nsh adds it to "Open with" instead.
-  win: { icon: 'build/icon.ico', target: 'nsis', extraResources: [{ from: 'build/file.ico', to: 'file.ico' }] },
+  win: {
+    icon: 'build/icon.ico',
+    target: 'nsis',
+    extraResources: [
+      { from: 'build/file.ico', to: 'file.ico' },
+      { from: '../windows-thumbnails/dist/SuperLite-Thumbnails-Setup.exe', to: 'thumbnails/SuperLite-Thumbnails-Setup.exe' }, // File Explorer previews, installed by build/installer.nsh
+    ],
+  },
   nsis: { oneClick: true, perMachine: false, artifactName: 'SuperLite-Setup-${version}.${ext}', shortcutName: 'SuperLite', uninstallDisplayName: 'SuperLite', include: 'build/installer.nsh' },
 
   mac: {

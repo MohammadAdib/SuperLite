@@ -1,0 +1,18 @@
+[package]
+name = "superlite_thumbs"
+description = "File Explorer previews of text and code files, drawn the way SuperLite shows them"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+windows.workspace = true
+windows-core.workspace = true
+
+[dev-dependencies]
+png = "0.18"
+serde_json = "1"

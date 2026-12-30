@@ -45,7 +45,7 @@ To keep it on your computer, [install the desktop app](#desktop-app) for Windows
 
 Both give SuperLite its own window and icon, work offline, and can use the shortcuts browsers keep for themselves, such as
 `Ctrl+N`, `Ctrl+W` and `Ctrl+Tab`. The desktop app also opens and saves files without asking for permission first, and can
-copy a file's path or show it in its folder.
+copy a file's path or show it in its folder. On Windows it adds [File Explorer thumbnails](#file-explorer-thumbnails-windows).
 
 ### Desktop app
 
@@ -57,7 +57,8 @@ copy a file's path or show it in its folder.
 | Linux (x64) | `SuperLite-<version>-x86_64.AppImage` |
 
 - **Windows:** installs for your account only, no admin needed. The installer isn't code-signed yet, so
-  SmartScreen may ask first: *More info › Run anyway*.
+  SmartScreen may ask first: *More info › Run anyway*. It also sets up the
+  [File Explorer thumbnails](#file-explorer-thumbnails-windows).
 - **macOS:** the app isn't notarized yet. After the first launch is blocked, open
   *System Settings › Privacy & Security* and click *Open Anyway*.
 - **Linux:** make the AppImage executable (`chmod +x`) and run it. If it doesn't start on a recent Ubuntu,
@@ -135,6 +136,15 @@ Any other text file opens too, whatever its extension.
 
 On a Mac, `Ctrl` is `⌘`. *Help › Keyboard Shortcuts* in the app has the full list.
 
+## File Explorer thumbnails (Windows)
+
+![File Explorer thumbnails for Python, Markdown, C++ and log files](docs/screenshots/thumbnails.png)
+
+An optional add-on that shows the first lines of **text and code files** in File Explorer the way SuperLite does, instead of
+blank icons. The Windows desktop installer sets it up, or you can get it on its own:
+[`SuperLite-Thumbnails-Setup.exe`](https://github.com/MohammadAdib/SuperLite/releases/latest/download/SuperLite-Thumbnails-Setup.exe).
+It's a small native handler written in Rust; see [`windows-thumbnails/`](windows-thumbnails/README.md).
+
 ## Develop
 
 ```bash
@@ -151,6 +161,7 @@ from inside the app, so it works offline:
 ```bash
 npm --prefix electron install
 npm run desktop                 # build the site and run it in Electron
+./windows-thumbnails/build.ps1  # Windows only: build the thumbnails, which the installer includes
 npm --prefix electron run pack  # package for this OS into electron/release/
 npm --prefix electron run smoke # launch the packaged app on a test file
 ```

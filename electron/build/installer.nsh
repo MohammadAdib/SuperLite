@@ -20,15 +20,35 @@
   WriteRegStr SHCTX "Software\RegisteredApplications" "SuperLite" "Software\SuperLite\Capabilities"
   !insertmacro forEachExtension addExtension
   System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
+
+  ; File Explorer previews (windows-thumbnails/). They have an entry of their own in Settings > Apps, and once
+  ; they've been removed there, updates don't bring them back.
+  Push $0
+  ReadRegStr $0 SHCTX "Software\SuperLite" "Previews"
+  ${if} $0 == ""
+    StrCpy $0 "new"
+  ${else}
+    ReadRegStr $0 HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\SuperLiteThumbnails" "DisplayName"
+  ${endIf}
+  ${if} $0 != ""
+    ExecWait '"$INSTDIR\resources\thumbnails\SuperLite-Thumbnails-Setup.exe" /quiet'
+    WriteRegStr SHCTX "Software\SuperLite" "Previews" "installed"
+  ${endIf}
+  Pop $0
 !macroend
 
+; Also runs before an update, which then puts everything back
 !macro customUnInstall
-  DeleteRegKey SHCTX "Software\Classes\SuperLite.File"
-  DeleteRegKey SHCTX "Software\Classes\Applications\${APP_EXECUTABLE_FILENAME}"
-  DeleteRegValue SHCTX "Software\RegisteredApplications" "SuperLite"
-  DeleteRegKey SHCTX "Software\SuperLite"
-  System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
   ${ifNot} ${isUpdated}
+    ${if} ${fileExists} "$LOCALAPPDATA\Programs\SuperLite Thumbnails\uninstall.exe"
+      ExecWait '"$LOCALAPPDATA\Programs\SuperLite Thumbnails\uninstall.exe" /uninstall /quiet'
+    ${endIf}
+    DeleteRegKey SHCTX "Software\Classes\SuperLite.File"
+    DeleteRegKey SHCTX "Software\Classes\Applications\${APP_EXECUTABLE_FILENAME}"
+    DeleteRegValue SHCTX "Software\RegisteredApplications" "SuperLite"
+    DeleteRegKey SHCTX "Software\SuperLite"
+    System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
     RMDir /r "$LOCALAPPDATA\superlite-desktop-updater" ; the copy of the installer that updates are built from
   ${endIf}
 !macroend
+

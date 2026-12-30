@@ -48,6 +48,11 @@ jobs:
       - name: Build the web app
         run: npm ci && npm run build
 
+      - name: Build the File Explorer previews
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./windows-thumbnails/build.ps1
+
       - name: Package
         working-directory: electron
         env:
@@ -61,6 +66,13 @@ jobs:
         shell: bash
         run: |
           if [ "$RUNNER_OS" = "Linux" ]; then xvfb-run -a node scripts/smoke.mjs; else node scripts/smoke.mjs; fi
+
+      - name: Attach the previews installer to the release
+        if: runner.os == 'Windows' && github.ref_type == 'tag'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$GITHUB_REF_NAME" windows-thumbnails/dist/SuperLite-Thumbnails-Setup.exe --clobber
 
       - name: Upload artifacts
         if: ${{ !cancelled() }}
