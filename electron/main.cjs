@@ -109,7 +109,7 @@ async function serveWeb(req) {
 function policy(html) {
   // The browser sees every line ending as \n, whichever kind the file was checked out with
   const inline = [...html.replace(/\r\n?/g, '\n').matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => `'sha256-${createHash('sha256').update(m[1]).digest('base64')}'`)
-  return `default-src 'self'; script-src 'self' ${inline.join(' ')}; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; form-action 'none'`
+  return `default-src 'self'; script-src 'self' ${inline.join(' ')}; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src https:; object-src 'none'; base-uri 'none'; form-action 'none'`
 }
 
 // ------------------------------------------------------------------ windows
@@ -181,7 +181,7 @@ function createWindow(paths = [], from = null) {
   const wc = win.webContents
   wc.on('did-start-loading', () => (state.ready = false))
   // Links leave the app; the app itself never navigates away
-  const outside = (url) => /^https?:/i.test(url) && shell.openExternal(url)
+  const outside = (url) => /^(https?|mailto):/i.test(url) && shell.openExternal(url)
   wc.setWindowOpenHandler(({ url }) => (outside(url), { action: 'deny' }))
   wc.on('will-navigate', (e, url) => {
     if (url.startsWith(ORIGIN + BASE)) return

@@ -58,7 +58,7 @@ export const LANGS: Lang[] = [
     // Fenced blocks are highlighted in their own language, loaded on demand like everything else.
     const seen = new Map<Lang, LanguageDescription>()
     const codeLanguages = (info: string) => {
-      const l = byName(info.trim().split(/[\s{,]/)[0])
+      const l = langNamed(info.trim().split(/[\s{,]/)[0])
       if (!l || l === PLAIN) return null
       if (!seen.has(l)) seen.set(l, LanguageDescription.of({ name: l.name, load: async () => (await loadLang(l)) as LanguageSupport }))
       return seen.get(l)!
@@ -101,7 +101,7 @@ for (const l of LANGS) for (const m of l.match.split(' ')) m[0] === '=' ? byFile
 export const langById = (id: string) => byId.get(id) ?? PLAIN
 const ALIAS: Record<string, string> = { shell: 'sh', console: 'sh', javascript: 'js', typescript: 'ts', python: 'py', markdown: 'md', golang: 'go', 'c++': 'cpp', 'c#': 'csharp', dockerfile: 'docker' }
 /** For code fences: "ts", "python", "C++"… */
-const byName = (n: string) => byId.get(ALIAS[n.toLowerCase()] ?? n.toLowerCase()) ?? byExt.get(n.toLowerCase())
+export const langNamed = (n: string) => byId.get(ALIAS[n.toLowerCase()] ?? n.toLowerCase()) ?? byExt.get(n.toLowerCase())
 export const extFor = (l: Lang) => (l.match[0] === '=' ? '' : '.' + l.match.split(' ')[0])
 /** Every extension we know, for the installed app's file associations and the open dialog. */
 export const ALL_EXTS = [...byExt.keys()]

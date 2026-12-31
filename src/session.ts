@@ -17,6 +17,7 @@ const COPY_LIMIT = 8 * 1024 * 1024
 let id = 'main'
 let folder: FileSystemDirectoryHandle | null = null
 export const hasFolder = () => !!folder
+export const openedFolder = () => folder
 export const setFolder = (h: FileSystemDirectoryHandle | null) => {
   folder = h
   schedule()

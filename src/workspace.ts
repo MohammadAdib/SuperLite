@@ -7,13 +7,14 @@ import { history, isolateHistory, redo, redoSelection, undo, undoSelection } fro
 import { Annotation, EditorSelection, EditorState, Transaction } from '@codemirror/state'
 import type { ChangeDesc, ChangeSet, Extension, StateCommand, Text, TransactionSpec } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
-import { anim, h, icon } from './dom'
+import { anim, h, icon, isMac } from './dom'
 import { startTabDrag } from './drag'
 import { extensions, indentExt, indentSlot, langExt, langSlot, prefExt, prefSlot } from './editor'
 import { detectEol, detectIndent } from './files'
 import type { Encoding, Eol, Indent } from './files'
 import { PLAIN, detect, loadLang } from './languages'
 import type { Lang } from './languages'
+import type { Page } from './render'
 import { settings } from './settings'
 
 // ------------------------------------------------------------------- events
@@ -101,7 +102,10 @@ export function refreshDoc(doc: Doc) {
   doc.dirty = doc.restyled || !doc.saved || doc.saved.length !== doc.state.doc.length || !doc.saved.eq(doc.state.doc)
   // An untitled tab with nothing in it has nothing to lose
   if (doc.empty) doc.dirty = false
-  tabsOf(doc).forEach(drawTab)
+  for (const t of tabsOf(doc)) {
+    drawTab(t)
+    if (t.page && t.pane.page === t.page) t.page.later()
+  }
   emit('status')
   emit('session')
 }
@@ -131,6 +135,10 @@ export function replaceText(doc: Doc, text: string) {
 export function setLang(doc: Doc, lang: Lang, pinned = doc.langPinned): Promise<void> {
   doc.lang = lang
   doc.langPinned = pinned
+  for (const t of tabsOf(doc)) {
+    drawTab(t)
+    if (t.pane.shown === t && t.rendered) void ready(t).then(() => paint(t.pane))
+  }
   emit('status')
   emit('session')
   return loadLang(lang).then(
@@ -154,7 +162,7 @@ export function applyPrefs() {
 }
 
 // ------------------------------------------------------------------- tabs
-interface Scroll { pos: number; off: number; left: number }
+export interface Scroll { pos: number; off: number; left: number }
 export class Tab {
   id: string = crypto.randomUUID()
   pane!: Pane
@@ -162,19 +170,24 @@ export class Tab {
   scroll: Scroll = { pos: 0, off: 0, left: 0 }
   /** Restored cursors, used when the state is first created. */
   sel: [number, number][] | null = null
+  /** Shown as a page instead of text, if it's Markdown. */
+  rendered = false
+  page: Page | null = null
   el: HTMLElement
   private label = h('span', { class: 'label' })
   private shut = h('button', { class: 'x', tabindex: '-1', 'aria-label': 'Close tab', html: icon('close') + '<i></i>', onclick: () => void closeTab(this) }) as HTMLButtonElement
+  private pill = h('button', { class: 'pill', tabindex: '-1', onclick: () => void setRendered(this, !this.rendered) }, 'Render')
   constructor(public doc: Doc) {
     this.el = h(
       'div',
       // Swallowing mousedown keeps the focus in the editor
       { class: 'tab', role: 'tab', onmousedown: (e: Event) => e.preventDefault() },
       this.label,
+      this.pill,
       this.shut,
     )
     this.el.addEventListener('pointerdown', (e) => {
-      if ((e.target as HTMLElement).closest('.x')) return
+      if ((e.target as HTMLElement).closest('.x, .pill')) return
       if (e.button === 0) startTabDrag(e, this)
       else if (e.button === 1) e.preventDefault()
     })
@@ -194,6 +207,12 @@ export class Tab {
     this.shut.disabled = !doc.name && !doc.dirty
     this.el.classList.toggle('active', active)
     this.el.setAttribute('aria-selected', String(active))
+    this.el.classList.toggle('md', doc.lang.id === 'md')
+    this.pill.setAttribute('aria-pressed', String(this.rendered))
+    this.pill.title = `${this.rendered ? 'Back to the text' : 'Show this as a page'} (${isMac ? '⌥R' : 'Alt+R'})`
+  }
+  get asPage() {
+    return this.rendered && this.doc.lang.id === 'md'
   }
 }
 function drawTab(t: Tab) {
@@ -226,6 +245,8 @@ export class Pane {
   shown: Tab | null = null
   /** Tabs in the order they were last used, newest first. */
   recent: Tab[] = []
+  /** The page over the editor, when the file is shown as one. */
+  page: Page | null = null
   rect: Rect | null = null
   /** Side a new pane slides in from. */
   enter: Side = 'right'
@@ -262,6 +283,9 @@ export class Pane {
       e.preventDefault()
     }, { passive: false })
     area.append(this.el)
+  }
+  focus() {
+    this.page ? this.page.el.focus({ preventScroll: true }) : this.view.focus()
   }
 
   private changed(trs: readonly Transaction[]) {
@@ -347,7 +371,17 @@ function stash(pane: Pane) {
   pane.shown = null
 }
 export function readScroll(pane: Pane): Scroll | null {
-  const { view } = pane
+  const { view, page, shown } = pane
+  if (page && shown?.page === page) {
+    // The place in the text that matches the page
+    const { scrollTop: top } = page.el
+    if (page.mark && Math.abs(page.mark.top - top) < 2) return page.mark.scroll
+    const text = shown.doc.state.doc
+    const line = page.line
+    const scroll: Scroll = { pos: text.line(Math.min(text.lines, Math.floor(line))).from, off: Math.round((line % 1) * view.defaultLineHeight), left: 0 }
+    page.mark = { top, scroll }
+    return scroll
+  }
   if (!pane.shown || !view.scrollDOM.clientHeight) return null
   const { scrollTop, scrollLeft } = view.scrollDOM
   if (!scrollTop) return { pos: 0, off: 0, left: scrollLeft }
@@ -381,6 +415,7 @@ async function show(pane: Pane, byUser: boolean) {
       emit('status')
     }
   }
+  await ready(tab)
   if (pane.active !== tab || pane.shown === tab) return
   if (byUser) void anim(pane.view.scrollDOM, [{ opacity: 0.35 }, { opacity: 1 }], 120)
   tab.state ??= createState(tab)
@@ -390,15 +425,84 @@ async function show(pane: Pane, byUser: boolean) {
   const { scrollDOM } = pane.view
   scrollDOM.scrollTop = 0
   scrollDOM.scrollLeft = tab.scroll.left
-  if (tab.scroll.pos || tab.scroll.off)
-    pane.view.dispatch({ effects: EditorView.scrollIntoView(Math.min(tab.scroll.pos, tab.state.doc.length), { y: 'start', yMargin: -tab.scroll.off }) })
-  if (pane === current && (byUser || document.activeElement === document.body)) pane.view.focus()
+  if (tab.scroll.pos || tab.scroll.off) scrollText(pane, tab.scroll)
+  paint(pane)
+  if (pane === current && (byUser || document.activeElement === document.body)) pane.focus()
   emit('status')
+}
+
+const alike = (a: Scroll, b: Scroll) => a.pos === b.pos && Math.abs(a.off - b.off) < 2
+const scrollText = ({ view }: Pane, { pos, off }: Scroll) =>
+  view.dispatch({ effects: EditorView.scrollIntoView(Math.min(pos, view.state.doc.length), { y: 'start', yMargin: -off }) })
+
+// ------------------------------------------------------------------- Markdown as a page
+/** Loads what a tab needs to be shown as a page. */
+async function ready(tab: Tab) {
+  if (!tab.asPage || tab.page) return
+  try {
+    const { Page } = await import('./render')
+    tab.page ??= new Page(tab.doc)
+  } catch {
+    tab.rendered = false
+    drawTab(tab)
+    hooks.failedLang(tab.doc.lang)
+  }
+}
+/** Puts the page over the editor, or takes it away. */
+function paint(pane: Pane, fade = false) {
+  const tab = pane.shown
+  const next = tab?.asPage ? tab.page : null
+  const old = pane.page
+  if (old === next) return
+  const scroll = tab && old && old === tab.page ? readScroll(pane) : null
+  pane.page = next
+  pane.body.classList.toggle('as-page', !!next)
+  if (old) {
+    const drop = () => pane.page !== old && old.el.parentNode === pane.body && old.el.remove()
+    if (fade) void anim(old.el, [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(8px)' }], 150).then(drop)
+    else drop()
+  }
+  if (tab && scroll) {
+    if (!alike(scroll, tab.scroll)) scrollText(pane, scroll)
+    tab.scroll = scroll
+  }
+  if (!tab || !next) return
+  next.el.getAnimations().forEach((a) => a.cancel())
+  pane.body.append(next.el)
+  next.update()
+  if (next.mark && alike(next.mark.scroll, tab.scroll)) next.el.scrollTop = next.mark.top
+  else {
+    const line = tab.doc.state.doc.lineAt(Math.min(tab.scroll.pos, tab.doc.state.doc.length))
+    next.goTo(line.number + Math.min(0.99, Math.max(0, tab.scroll.off) / pane.view.defaultLineHeight))
+    next.mark = { top: next.el.scrollTop, scroll: tab.scroll }
+  }
+  if (fade) void anim(next.el, [{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], 200)
+}
+/** Switches a tab between its text and the page it makes. */
+export async function setRendered(tab: Tab, on: boolean) {
+  const { pane } = tab
+  tab.rendered = on
+  drawTab(tab)
+  if (on) await ready(tab)
+  if (pane.active !== tab || pane !== current) await activate(tab)
+  if (pane.shown === tab) {
+    // From here on the page and the text are matched up from where the text is now
+    if (tab.asPage && !pane.page) tab.scroll = readScroll(pane) ?? tab.scroll
+    paint(pane, true)
+    pane.focus()
+  }
+  emit('session')
+}
+/** The current pane, back on its text if it was showing a page: for commands that work on text. */
+export function textPane() {
+  if (current.page && current.shown) void setRendered(current.shown, false)
+  return current
 }
 
 /** What a pane shows without a tab, or with one the browser won't let us read yet. */
 export function blank(pane: Pane, locked?: Doc) {
   pane.el.classList.add('empty')
+  paint(pane)
   pane.blank.replaceChildren(
     ...(locked
       ? [h('p', {}, `${locked.name} needs your OK to be read again.`), h('button', { class: 'btn primary', onclick: () => void show(pane, true) }, 'Reopen')]
@@ -415,7 +519,7 @@ export function focusPane(pane: Pane, focus = true) {
     emit('status')
     emit('session')
   }
-  if (focus) pane.view.focus()
+  if (focus) pane.focus()
 }
 
 /** Scrolls a full tab strip just enough to show this tab. */
@@ -435,7 +539,7 @@ export function activate(tab: Tab, focus = true): Promise<void> {
   reveal(tab)
   if (focus) focusPane(pane, false)
   const done = show(pane, focus)
-  if (focus && pane.shown === tab) pane.view.focus()
+  if (focus && pane.shown === tab) pane.focus()
   emit('session')
   return done
 }
@@ -511,6 +615,7 @@ export async function closeTab(tab: Tab): Promise<boolean> {
   }
   const wasActive = pane.active === tab
   const at = remove(tab)
+  tab.page?.dispose()
   const { el } = tab
   el.classList.add('going')
   const w = el.offsetWidth
@@ -604,6 +709,7 @@ export function splitView(side: Side = 'right', pane = current, tab?: Tab) {
       stashScroll(src)
       const copy = addTab(src.doc, fresh, 0, false)
       copy.scroll = { ...src.scroll }
+      copy.rendered = src.rendered
       copy.sel = src.state ? src.state.selection.ranges.map((r) => [r.anchor, r.head]) : null
       void activate(copy)
     } else newFile(fresh)
@@ -846,14 +952,14 @@ area.addEventListener('dblclick', (e) => {
 new ResizeObserver(() => root && place()).observe(area)
 
 // ------------------------------------------------------------------- saving and restoring the arrangement
-export interface SavedTab { doc: string; sel: [number, number][]; scroll: Scroll }
+export interface SavedTab { doc: string; sel: [number, number][]; scroll: Scroll; rendered?: boolean }
 export type SavedNode = { tabs: SavedTab[]; active: number } | { dir: 'row' | 'col'; sizes: number[]; kids: SavedNode[] }
 
 export function saveTree(n: Node = root): SavedNode {
   if (!isPane(n)) return { dir: n.dir, sizes: n.sizes, kids: n.kids.map((k) => saveTree(k)) }
   const tabs = n.tabs.map((t): SavedTab => {
     const st = n.shown === t ? n.view.state : t.state
-    return { doc: t.doc.id, sel: st ? st.selection.ranges.slice(0, 500).map((r) => [r.anchor, r.head]) : (t.sel ?? []), scroll: (n.shown === t && readScroll(n)) || t.scroll }
+    return { doc: t.doc.id, sel: st ? st.selection.ranges.slice(0, 500).map((r) => [r.anchor, r.head]) : (t.sel ?? []), scroll: (n.shown === t && readScroll(n)) || t.scroll, rendered: t.rendered }
   })
   return { tabs, active: n.tabs.indexOf(n.active!) }
 }
@@ -870,6 +976,7 @@ export function build(saved: SavedNode | null, docs: Map<string, Doc>, active: n
       const tab = new Tab(doc)
       tab.sel = s.sel
       tab.scroll = s.scroll
+      tab.rendered = !!s.rendered
       insert(tab, pane, pane.tabs.length)
     }
     const tab = pane.tabs[n.active] ?? pane.tabs[0]

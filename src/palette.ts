@@ -12,7 +12,7 @@ import { LANGS } from './languages'
 import { folderFiles } from './sidebar'
 import { recents } from './store'
 import { symbolTags } from './theme'
-import { activate, activeDoc, activePane, allPanes, setLang } from './workspace'
+import { activate, activeDoc, activePane, allPanes, setLang, textPane } from './workspace'
 
 interface Row {
   text: string
@@ -73,6 +73,7 @@ function panel(placeholder: string, value: string, rowsFor: (input: string) => R
   close?.()
   const pane = activePane()
   const top = pane.view.scrollSnapshot()
+  const pageTop = pane.page?.el.scrollTop
   let peeked = false
   let shown: Row[] = []
   let items: HTMLElement[] = []
@@ -130,8 +131,11 @@ function panel(placeholder: string, value: string, rowsFor: (input: string) => R
     window.removeEventListener('pointerdown', outside, true)
     box.classList.add('going')
     void anim(box, [{ opacity: 1, transform: 'translate(-50%, 0)' }, { opacity: 0, transform: 'translate(-50%, -8px)' }], 110).then(() => box.remove())
-    if (!keep && peeked) pane.view.dispatch({ effects: top })
-    activePane().view.focus()
+    if (!keep && peeked) {
+      pane.view.dispatch({ effects: top })
+      if (pageTop != null) pane.page?.el.scrollTo(0, pageTop)
+    }
+    activePane().focus()
   }
   const pick = (i: number) => {
     const row = shown[i]
@@ -165,8 +169,16 @@ function panel(placeholder: string, value: string, rowsFor: (input: string) => R
 const goto = (from: number, to = from) => {
   const { view } = activePane()
   view.dispatch({ selection: EditorSelection.range(from, to), effects: EditorView.scrollIntoView(from, { y: 'center' }), userEvent: 'select' })
+  turnPage(from)
 }
-const look = (pos: number) => activePane().view.dispatch({ effects: EditorView.scrollIntoView(pos, { y: 'center' }) })
+const look = (pos: number) => {
+  activePane().view.dispatch({ effects: EditorView.scrollIntoView(pos, { y: 'center' }) })
+  turnPage(pos)
+}
+const turnPage = (pos: number) => {
+  const { page, view } = activePane()
+  page?.goTo(view.state.doc.lineAt(pos).number)
+}
 
 function symbols(budget: number): Row[] {
   const { state } = activePane().view
@@ -230,7 +242,7 @@ export function openPalette(prefix = '') {
     if (/^\d+(:\d*)?$/.test(text)) return { q: '', rows: line(text) }
     names ??= symbols(50).map((r) => ({ ...r, boost: 20 }))
     const term = text.trim()
-    return { q: text, rows: [...all, ...cmds(), ...names], last: { text: `Find \u201c${term}\u201d in this file`, mark: 'search', run: () => openFind(activePane().view, false, term) } }
+    return { q: text, rows: [...all, ...cmds(), ...names], last: { text: `Find \u201c${term}\u201d in this file`, mark: 'search', run: () => openFind(textPane().view, false, term) } }
   })
 }
 

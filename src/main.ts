@@ -164,14 +164,16 @@ window.addEventListener('focus', () => void checkDisk())
 
 // Whatever last had the focus, typing goes to the editor
 window.addEventListener('keydown', () => {
-  if (document.activeElement === document.body && !dialogOpen() && !menuOpen()) activePane()?.view.focus()
+  if (document.activeElement === document.body && !dialogOpen() && !menuOpen()) activePane()?.focus()
 }, true)
 
 // Browsers have a menu for this, but the desktop app has to bring its own
 if (desktop)
   window.addEventListener('contextmenu', (e) => {
-    if (e.defaultPrevented || !(e.target as HTMLElement).closest('.cm-content')) return // text fields get the system's menu
+    const at = (e.target as HTMLElement).closest('.cm-content, .page')
+    if (e.defaultPrevented || !at) return // text fields get the system's menu
     e.preventDefault()
+    if (at.classList.contains('page')) return openMenu([item('copy'), item('selectAll'), '-', item('render'), '-', item('symbol'), item('palette')], { x: e.clientX, y: e.clientY })
     openMenu([item('cut'), item('copy'), item('paste'), '-', item('selectAll'), '-', item('find'), item('replace'), '-', item('symbol'), item('palette')], { x: e.clientX, y: e.clientY })
   })
 
@@ -214,7 +216,7 @@ void session.restore().then(async (last) => {
   }
   launching = false
   root.classList.remove('booting')
-  activePane().view.focus()
+  activePane().focus()
   status()
   performance.mark('ready')
   session.start()

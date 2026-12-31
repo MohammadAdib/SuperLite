@@ -45,8 +45,8 @@ export const stale = () =>
   void toast('That part of SuperLite couldn’t be loaded. It may have been updated in another window.', 'err', [{ label: 'Reload', primary: true, run: () => location.reload() }, { label: 'Later' }])
 
 const cm = (cmd: (v: EditorView) => boolean) => () => {
-  const pane = ws.activePane()
-  if (!pane.shown) return
+  if (!ws.activePane().shown) return
+  const pane = ws.textPane()
   cmd(pane.view)
   pane.view.focus()
 }
@@ -104,7 +104,11 @@ const allOccurrences = cm((v) => {
   if (v.state.selection.main.empty) selectNextOccurrence(v)
   return selectSelectionMatches(v)
 })
-const clip = (what: 'cut' | 'copy') => cm(() => document.execCommand(what))
+const clip = (what: 'cut' | 'copy') => {
+  const run = cm(() => document.execCommand(what))
+  return () => (what === 'copy' && ws.activePane().page ? document.execCommand('copy') : run())
+}
+const selectText = cm(selectAll)
 const paste = async () => {
   const text = await navigator.clipboard.readText().catch(() => null)
   if (text == null) return toast(`The browser blocked that. Press ${label('Mod-v')} instead.`)
@@ -130,6 +134,8 @@ const toPane = (n: number) => () => {
   if (to && tab && to !== tab.pane) ws.moveTab(tab, to, to.tabs.length)
 }
 const zoom = (by: number) => () => set({ fontSize: by ? Math.max(8, Math.min(40, settings.fontSize + by)) : DEFAULTS.fontSize })
+
+const isMd = () => ws.activeDoc()?.lang.id === 'md'
 
 const C: Record<string, Command> = {
   new: { title: 'New File', also: 'tab create', keys: ['app:Mod-n', 'Alt-n', 'app:Mod-t'], run: () => ws.newFile() },
@@ -165,7 +171,7 @@ const C: Record<string, Command> = {
   sort: { title: 'Sort Lines', also: 'order alphabetical', keys: ['F9'], run: sortLines, text: true },
   trim: { title: 'Trim Trailing Spaces', also: 'whitespace clean', run: cm(deleteTrailingWhitespace) },
 
-  selectAll: { title: 'Select All', keys: ['Mod-a'], run: cm(selectAll), text: true },
+  selectAll: { title: 'Select All', keys: ['Mod-a'], run: () => (ws.activePane().page ? ws.activePane().page!.selectAll() : selectText()), text: true },
   selectLine: { title: 'Expand Selection to Line', keys: ['Mod-l'], run: cm(selectLine), text: true },
   selectScope: { title: 'Expand Selection to Scope', keys: ['Mod-Shift-a'], run: cm(selectParentSyntax), text: true },
   selectBrackets: { title: 'Expand Selection to Brackets', keys: ['Mod-Shift-m'], run: cm(selectMatchingBracket), text: true },
@@ -178,14 +184,15 @@ const C: Record<string, Command> = {
   redoCursor: { title: 'Redo Last Selection', keys: ['Mod-Shift-u'], run: cm(ws.redoCursor), text: true },
   single: { title: 'Single Selection', run: singleCursor },
 
-  find: { title: 'Find…', also: 'search text', keys: ['Mod-f'], run: () => ws.activePane().shown && openFind(ws.activePane().view, false) },
-  replace: { title: 'Replace…', also: 'search substitute change', keys: ['Mod-r', isMac ? 'Mod-Alt-f' : 'Mod-h'], run: () => ws.activePane().shown && openFind(ws.activePane().view, true) },
+  find: { title: 'Find…', also: 'search text', keys: ['Mod-f'], run: () => ws.activePane().shown && openFind(ws.textPane().view, false) },
+  replace: { title: 'Replace…', also: 'search substitute change', keys: ['Mod-r', isMac ? 'Mod-Alt-f' : 'Mod-h'], run: () => ws.activePane().shown && openFind(ws.textPane().view, true) },
   findNext: { title: 'Find Next', keys: ['F3'], run: cm(findNext) },
   findPrev: { title: 'Find Previous', keys: ['Shift-F3'], run: cm(findPrevious) },
 
   sidebar: { title: 'Side Bar', also: 'files explorer tree folder panel', keys: ['Mod-b'], run: () => sidebar().then((m) => m.toggle(), stale), checked: () => settings.sidebar, hidden: () => !canPickFolder },
   minimap: { title: 'Minimap', also: 'overview scroll map', run: () => set({ minimap: !settings.minimap }), checked: () => settings.minimap },
   wrap: { title: 'Word Wrap', also: 'line soft long', keys: ['Alt-z'], run: () => set({ wrap: !settings.wrap }), checked: () => settings.wrap },
+  render: { title: 'Render Markdown', also: 'preview view as page md html readme', keys: ['Alt-r'], run: () => isMd() && ws.setRendered(ws.activeTab()!, !ws.activeTab()!.rendered), checked: () => !!ws.activeTab()?.asPage, hidden: () => !isMd() },
   splitRight: { title: 'Split Right', also: 'pane side by side vertical view', keys: ['Mod-\\'], run: () => ws.splitView('right') },
   splitDown: { title: 'Split Down', also: 'pane horizontal view', keys: ['Mod-Shift-\\'], run: () => ws.splitView('down') },
   unsplit: { title: 'Close Pane', also: 'merge remove split', keys: ['Mod-Alt-w'], run: () => ws.mergePane() },
@@ -330,7 +337,7 @@ export const MENUS: [string, () => Item[]][] = [
   ['Edit', () => expand(['undo', 'redo', '-', 'cut', 'copy', 'paste', '-', 'comment', 'blockComment', 'indent', 'outdent', '-', 'lineUp', 'lineDown', 'duplicate', 'deleteLine', 'join', '-', 'upper', 'lower', 'sort', 'trim', { label: 'Line Endings', sub: lineEndings }])],
   ['Selection', () => expand(['selectAll', 'selectLine', 'selectScope', 'selectBrackets', '-', 'nextMatch', 'allMatches', 'splitLines', 'cursorUp', 'cursorDown', 'single', '-', 'undoCursor', 'redoCursor'])],
   ['Find', () => expand(['find', 'findNext', 'findPrev', '-', 'replace'])],
-  ['View', () => expand(['splitRight', 'splitDown', 'unsplit', { label: 'Layout', sub: layouts }, '-', 'sidebar', 'minimap', 'wrap', '-', { label: 'Theme', sub: ids('theme', THEMES) }, 'mode', '-', 'bigger', 'smaller', 'resetSize', '-', 'fold', 'unfold', 'foldAll', 'unfoldAll'])],
+  ['View', () => expand(['splitRight', 'splitDown', 'unsplit', { label: 'Layout', sub: layouts }, '-', 'sidebar', 'minimap', 'wrap', 'render', '-', { label: 'Theme', sub: ids('theme', THEMES) }, 'mode', '-', 'bigger', 'smaller', 'resetSize', '-', 'fold', 'unfold', 'foldAll', 'unfoldAll'])],
   ['Goto', () => expand(['goto', 'symbol', 'line', 'bracket', '-', 'nextTab', 'prevTab', 'tabRight', 'tabLeft', '-', 'nextPane'])],
   ['Help', () => expand(['palette', 'shortcuts', '-', 'install', 'update', 'github'])],
 ]

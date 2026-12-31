@@ -39,6 +39,12 @@ To keep it on your computer, [install the desktop app](#desktop-app) for Windows
     <td align="center"><b>Four themes</b>: Bolt, Mariana, Monokai and Daylight</td>
     <td align="center"><b>Find and replace</b> with match case, whole word and regex</td>
   </tr>
+  <tr>
+    <td colspan="2"><img src="docs/screenshots/render.jpg" alt="A Markdown file as text on the left and rendered as a page on the right"></td>
+  </tr>
+  <tr>
+    <td colspan="2" align="center"><b>Markdown as a page</b>, next to its text or in place of it</td>
+  </tr>
 </table>
 
 ## Install
@@ -106,6 +112,8 @@ Any other text file opens too, whatever its extension.
 - **Editing:** multiple cursors, matching brackets, code folding, comment toggling, moving, duplicating and sorting lines, and
   suggestions from the words in the file
 - **Find and replace:** match case, whole word, regular expressions, and a cursor on every match
+- **Markdown:** click *Render* on a tab to read the file as a page, with its pictures, tables and links. In split view the page
+  follows along as you type
 - **Minimap:** the whole file in a floating card. Click to jump, drag to scroll
 - **Themes:** Bolt, Mariana, Monokai and Daylight, with a light/dark switch at the top right
 - **Careful with your files:** keeps the encoding, line endings and indentation it finds, and asks before replacing a file that
@@ -133,6 +141,7 @@ Any other text file opens too, whatever its extension.
 | `Alt+↑` `↓` / `Ctrl+Shift+D` | Move / duplicate the line |
 | `Ctrl+B` | Side bar |
 | `Alt+Z` | Word wrap |
+| `Alt+R` | Render Markdown, or go back to the text |
 
 On a Mac, `Ctrl` is `⌘`. *Help › Keyboard Shortcuts* in the app has the full list.
 
