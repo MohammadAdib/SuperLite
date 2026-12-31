@@ -5,8 +5,8 @@ import { BinaryFile, ENCODINGS, canPick, decode, detectEol, download, encode, ha
 import type { Encoding, Eol, Picked } from './files'
 import { PLAIN, detect, extFor, loadLang, sniff } from './languages'
 import * as store from './store'
-import { Doc, activate, activeDoc, allDocs, emit, hooks, newFile, openDoc, refreshDoc, removePane, replaceText, setLang, tabsOf } from './workspace'
-import type { Pane } from './workspace'
+import { Doc, activate, activeDoc, allDocs, emit, hooks, makePage, newFile, openDoc, previewBeside, refreshDoc, removePane, replaceText, roomForTwo, setLang, tabsOf } from './workspace'
+import type { Pane, Tab } from './workspace'
 import { storedText } from './session'
 
 const why = (e: unknown) => (e as Error)?.message || String(e)
@@ -31,14 +31,18 @@ async function read({ file, handle }: Picked, force: boolean, anyway: () => void
   }
 }
 
-export async function openPicked(files: Picked[], pane?: Pane, index?: number, force = false) {
+/** `alone` is false for one of several files being opened together. */
+export async function openPicked(files: Picked[], pane?: Pane, index?: number, force = false, alone = files.length === 1) {
   for (const f of files) {
     const doc = (await sameFile(f.handle)) ?? (await read(f, force, () => void openPicked([f], undefined, undefined, true)))
     if (!doc) continue
     // Give the highlighter a moment to arrive so the text doesn't flash uncolored
     const colors = setLang(doc, doc.lang)
-    await Promise.race([colors, new Promise((r) => setTimeout(r, 120))])
-    openDoc(doc, pane, index)
+    // Markdown with nothing else open gets its preview next to it
+    const page = alone && doc.lang.id === 'md' && roomForTwo() ? makePage(doc).catch(() => null) : null
+    await Promise.race([Promise.all([colors, page]), new Promise((r) => setTimeout(r, 120))])
+    const tab: Tab = openDoc(doc, pane, index)
+    if (page) await previewBeside(tab, page)
     if (index != null) index++
     if (f.handle) void store.addRecent(f.handle)
   }
@@ -51,10 +55,10 @@ export async function open() {
     toast(`Couldn't open: ${why(e)}`, 'err')
   }
 }
-export async function openHandle(handle: FileSystemFileHandle) {
+export async function openHandle(handle: FileSystemFileHandle, alone = true) {
   try {
     if (!(await hasPermission(handle, 'read', true))) return
-    await openPicked([{ file: await handle.getFile(), handle }])
+    await openPicked([{ file: await handle.getFile(), handle }], undefined, undefined, false, alone)
   } catch (e) {
     toast((e as Error).name === 'NotFoundError' ? `${handle.name} isn't there any more.` : `Couldn't open ${handle.name}: ${why(e)}`, 'err')
   }

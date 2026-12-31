@@ -41,9 +41,9 @@ export const isMac = /Mac|iPhone|iPad/.test(navigator.platform)
 export const calm = matchMedia('(prefers-reduced-motion: reduce)')
 export const EASE = 'cubic-bezier(.2,.8,.2,1)'
 /** Runs a Web Animation, or skips straight to its end when the user asked for less motion. */
-export function anim(el: Element, frames: Keyframe[], ms = 200): Promise<unknown> {
+export function anim(el: Element, frames: Keyframe[], ms = 200, easing = EASE): Promise<unknown> {
   if (calm.matches || document.hidden) return Promise.resolve()
-  return el.animate(frames, { duration: ms, easing: EASE }).finished.catch(() => {})
+  return el.animate(frames, { duration: ms, easing }).finished.catch(() => {})
 }
 
 // ------------------------------------------------------------------- toasts

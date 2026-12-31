@@ -180,7 +180,7 @@ if (desktop)
 /** Files and folders handed to the desktop app by the system. */
 async function openPaths(paths: DiskPath[]) {
   for (const { path, kind } of paths)
-    if (kind === 'file') await openHandle(diskFile(path))
+    if (kind === 'file') await openHandle(diskFile(path), paths.length === 1)
     else await import('./sidebar').then((m) => m.openFolder(diskFolder(path)), stale)
 }
 

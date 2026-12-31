@@ -133,7 +133,7 @@ const all = (n: Node, sel: string) => (n instanceof Element ? [...(n.matches(sel
 const ALERT = /^\s*\[!(note|tip|important|warning|caution)\][ \t]*\n?/i
 
 export class Page {
-  el = h('div', { class: 'page', tabindex: '0', role: 'document', 'aria-label': 'Rendered Markdown' })
+  el = h('div', { class: 'page', tabindex: '0', role: 'document', 'aria-label': 'Markdown preview' })
   /** Where the page was when it matched this place in the text, so switching back and forth doesn't drift. */
   mark: { top: number; scroll: Scroll } | null = null
   private body = this.el.appendChild(h('article'))
@@ -142,6 +142,8 @@ export class Page {
   private keys: string[] = []
   private anchors = new Map<string, HTMLElement>()
   private pictures = new Map<string, Promise<string | null>>()
+  /** Pictures on disk and colored code that aren't in place yet. */
+  private coming: Promise<unknown>[] = []
   private timer = 0
   private cost = 0
   /** The line to stay on while pictures are still arriving above it. */
@@ -167,6 +169,11 @@ export class Page {
     this.pictures.clear()
   }
 
+  /** Draws the page and gives what belongs to it a moment to arrive, so it doesn't pop in afterwards. */
+  whole() {
+    this.update()
+    return Promise.race([Promise.allSettled(this.coming), new Promise((r) => setTimeout(r, 100))])
+  }
   /** The text is being edited in another pane. */
   later() {
     clearTimeout(this.timer)
@@ -194,6 +201,7 @@ export class Page {
     box.append(...fresh)
     this.body.insertBefore(box, tail[0] ?? null)
     this.nodes = [...old.slice(0, a), ...fresh, ...tail]
+    this.coming = []
     this.keys = keys
     next.forEach((n, i) => {
       const mine = this.nodes[i]
@@ -221,7 +229,7 @@ export class Page {
   }
 
   private enrich(n: ChildNode) {
-    for (const el of all(n, 'pre[data-lang]')) void color(el)
+    for (const el of all(n, 'pre[data-lang]')) this.coming.push(color(el))
     for (const el of all(n, 'blockquote')) {
       const p = el.querySelector(':scope > p')
       const first = p?.firstChild
@@ -242,7 +250,7 @@ export class Page {
       if (img && pick?.dataset.srcset) img.dataset.src = pick.dataset.srcset.trim().split(/[\s,]/)[0]
       el.querySelectorAll('source').forEach((s) => s.remove())
     }
-    for (const el of all(n, 'img')) void this.picture(el as HTMLImageElement)
+    for (const el of all(n, 'img')) this.coming.push(this.picture(el as HTMLImageElement))
     for (const el of all(n, 'video') as HTMLVideoElement[]) {
       const src = el.dataset.src ?? el.querySelector('source')?.dataset.src ?? ''
       el.controls = true
@@ -266,7 +274,10 @@ export class Page {
       img.src = src.replace(/^(https?:)?\/\//i, 'https://').replace(/^(https:\/\/github\.com\/[^/]+\/[^/]+)\/blob\//, '$1/raw/')
     } else {
       const url = src && !OUTSIDE.test(src) ? await this.local(src) : null
-      url ? (img.src = url) : lost()
+      if (!url) return lost()
+      const there = new Promise((r) => ['load', 'error'].forEach((e) => img.addEventListener(e, r, { once: true })))
+      img.src = url
+      await there
     }
   }
   private local(src: string) {

@@ -137,7 +137,7 @@ export function setLang(doc: Doc, lang: Lang, pinned = doc.langPinned): Promise<
   doc.langPinned = pinned
   for (const t of tabsOf(doc)) {
     drawTab(t)
-    if (t.pane.shown === t && t.rendered) void ready(t).then(() => paint(t.pane))
+    if (t.pane.shown === t && t.rendered) void ready(t).then(() => paint(t.pane, true))
   }
   emit('status')
   emit('session')
@@ -176,7 +176,7 @@ export class Tab {
   el: HTMLElement
   private label = h('span', { class: 'label' })
   private shut = h('button', { class: 'x', tabindex: '-1', 'aria-label': 'Close tab', html: icon('close') + '<i></i>', onclick: () => void closeTab(this) }) as HTMLButtonElement
-  private pill = h('button', { class: 'pill', tabindex: '-1', onclick: () => void setRendered(this, !this.rendered) }, 'Render')
+  private pill = h('button', { class: 'pill', tabindex: '-1', onclick: () => void setRendered(this, !this.rendered) }, 'Preview')
   constructor(public doc: Doc) {
     this.el = h(
       'div',
@@ -209,7 +209,7 @@ export class Tab {
     this.el.setAttribute('aria-selected', String(active))
     this.el.classList.toggle('md', doc.lang.id === 'md')
     this.pill.setAttribute('aria-pressed', String(this.rendered))
-    this.pill.title = `${this.rendered ? 'Back to the text' : 'Show this as a page'} (${isMac ? '⌥R' : 'Alt+R'})`
+    this.pill.title = `${this.rendered ? 'Back to the text' : 'Preview as a page'} (${isMac ? '⌥R' : 'Alt+R'})`
   }
   get asPage() {
     return this.rendered && this.doc.lang.id === 'md'
@@ -247,6 +247,8 @@ export class Pane {
   recent: Tab[] = []
   /** The page over the editor, when the file is shown as one. */
   page: Page | null = null
+  /** Counts the switches between text and page, so only the last one tidies up. */
+  turn = 0
   rect: Rect | null = null
   /** Side a new pane slides in from. */
   enter: Side = 'right'
@@ -417,7 +419,6 @@ async function show(pane: Pane, byUser: boolean) {
   }
   await ready(tab)
   if (pane.active !== tab || pane.shown === tab) return
-  if (byUser) void anim(pane.view.scrollDOM, [{ opacity: 0.35 }, { opacity: 1 }], 120)
   tab.state ??= createState(tab)
   pane.el.classList.remove('empty')
   pane.view.setState(tab.state)
@@ -427,11 +428,18 @@ async function show(pane: Pane, byUser: boolean) {
   scrollDOM.scrollLeft = tab.scroll.left
   if (tab.scroll.pos || tab.scroll.off) scrollText(pane, tab.scroll)
   paint(pane)
+  if (byUser) void anim(pane.page?.el ?? scrollDOM, [{ opacity: 0.35 }, { opacity: 1 }], 120)
+  // So the first preview doesn't have to wait for it
+  if (doc.lang.id === 'md' && !tab.page) setTimeout(() => void import('./render').catch(() => {}), 400)
   if (pane === current && (byUser || document.activeElement === document.body)) pane.focus()
   emit('status')
 }
 
-const alike = (a: Scroll, b: Scroll) => a.pos === b.pos && Math.abs(a.off - b.off) < 2
+/** The end of one line and the start of the next are the same place, and scrolling to a place lands a few pixels off it. */
+const alike = ({ view }: Pane, a: Scroll, b: Scroll) => {
+  const top = (s: Scroll) => view.lineBlockAt(Math.min(s.pos, view.state.doc.length)).top + s.off
+  return Math.abs(top(a) - top(b)) < 5
+}
 const scrollText = ({ view }: Pane, { pos, off }: Scroll) =>
   view.dispatch({ effects: EditorView.scrollIntoView(Math.min(pos, view.state.doc.length), { y: 'start', yMargin: -off }) })
 
@@ -448,42 +456,85 @@ async function ready(tab: Tab) {
     hooks.failedLang(tab.doc.lang)
   }
 }
+/** The page of a document that's about to be shown as one, drawn ahead so it appears whole. */
+export async function makePage(doc: Doc) {
+  const { Page } = await import('./render')
+  const page = new Page(doc)
+  await page.whole()
+  return page
+}
+
 /** Puts the page over the editor, or takes it away. */
 function paint(pane: Pane, fade = false) {
   const tab = pane.shown
   const next = tab?.asPage ? tab.page : null
   const old = pane.page
+  if (!fade) {
+    // Another tab: its page may still have been on its way out
+    pane.turn++
+    pane.body.classList.remove('swapping')
+    for (const el of pane.body.querySelectorAll(':scope > .page')) if (el !== next?.el) el.remove()
+  }
   if (old === next) return
   const scroll = tab && old && old === tab.page ? readScroll(pane) : null
   pane.page = next
   pane.body.classList.toggle('as-page', !!next)
-  if (old) {
-    const drop = () => pane.page !== old && old.el.parentNode === pane.body && old.el.remove()
-    if (fade) void anim(old.el, [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(8px)' }], 150).then(drop)
-    else drop()
-  }
+  if (old && fade) void crossfade(pane, old, false)
   if (tab && scroll) {
-    if (!alike(scroll, tab.scroll)) scrollText(pane, scroll)
+    if (!alike(pane, scroll, tab.scroll)) scrollText(pane, scroll)
     tab.scroll = scroll
   }
   if (!tab || !next) return
-  next.el.getAnimations().forEach((a) => a.cancel())
-  pane.body.append(next.el)
+  if (fade) void crossfade(pane, next, true)
+  else {
+    for (const a of next.el.getAnimations({ subtree: true })) a.cancel()
+    next.el.inert = false
+    pane.body.append(next.el)
+  }
   next.update()
-  if (next.mark && alike(next.mark.scroll, tab.scroll)) next.el.scrollTop = next.mark.top
+  if (next.mark && alike(pane, next.mark.scroll, tab.scroll)) next.el.scrollTop = next.mark.top
   else {
     const line = tab.doc.state.doc.lineAt(Math.min(tab.scroll.pos, tab.doc.state.doc.length))
     next.goTo(line.number + Math.min(0.99, Math.max(0, tab.scroll.off) / pane.view.defaultLineHeight))
     next.mark = { top: next.el.scrollTop, scroll: tab.scroll }
   }
-  if (fade) void anim(next.el, [{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], 200)
+}
+/**
+ * Fades a page in over the text, or off it. It's the only thing that moves: whatever is under it, minimap and all, comes
+ * and goes with it. Turning around halfway carries on from there. The pill keeps the same time (--swap in style.css).
+ */
+async function crossfade(pane: Pane, { el }: Page, on: boolean) {
+  const { body } = pane
+  const from = el.parentNode === body ? +getComputedStyle(el).opacity : 0
+  const to = on ? 1 : 0
+  for (const a of el.getAnimations({ subtree: true })) a.cancel()
+  if (el.parentNode !== body) body.append(el)
+  el.inert = !on
+  body.classList.add('swapping')
+  const turn = ++pane.turn
+  const ms = 180 * Math.abs(to - from)
+  const ease = 'cubic-bezier(.4,0,.2,1)'
+  await Promise.all([
+    anim(el, [{ opacity: from }, { opacity: to }], ms, ease),
+    anim(el.firstElementChild!, [{ translate: `0 ${(1 - from) * 6}px` }, { translate: `0 ${(1 - to) * 6}px` }], ms, ease),
+  ])
+  if (turn !== pane.turn) return
+  body.classList.remove('swapping')
+  if (!on) el.remove()
 }
 /** Switches a tab between its text and the page it makes. */
 export async function setRendered(tab: Tab, on: boolean) {
   const { pane } = tab
   tab.rendered = on
+  if (on) {
+    // The page is drawn first, so that it and the pill light up together. If that takes a while, the pill goes ahead.
+    const slow = setTimeout(() => drawTab(tab), 150)
+    await ready(tab)
+    await tab.page?.whole()
+    clearTimeout(slow)
+    if (!tab.rendered) return
+  }
   drawTab(tab)
-  if (on) await ready(tab)
   if (pane.active !== tab || pane !== current) await activate(tab)
   if (pane.shown === tab) {
     // From here on the page and the text are matched up from where the text is now
@@ -716,6 +767,20 @@ export function splitView(side: Side = 'right', pane = current, tab?: Tab) {
   }
   emit('layout')
   return fresh
+}
+/** Nothing else is open, and the window has room for two halves. */
+export const roomForTwo = () => allPanes().length === 1 && allDocs().every((d) => d.empty) && area.clientWidth >= 700
+/** Text on the left, the page it makes on the right. */
+export async function previewBeside(tab: Tab, making: Promise<Page | null>) {
+  const page = await making
+  const { pane, doc } = tab
+  if (pane.shown !== tab || allPanes().length > 1 || tabsOf(doc).length > 1 || doc.lang.id !== 'md') return page?.dispose()
+  const copy = addTab(doc, addPane(pane, 'right'), 0, false)
+  copy.rendered = true
+  copy.page = page
+  void activate(copy, false)
+  place(!document.documentElement.classList.contains('booting'))
+  emit('layout')
 }
 function stashScroll(tab: Tab) {
   if (tab.pane.shown !== tab) return

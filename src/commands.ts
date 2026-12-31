@@ -192,7 +192,7 @@ const C: Record<string, Command> = {
   sidebar: { title: 'Side Bar', also: 'files explorer tree folder panel', keys: ['Mod-b'], run: () => sidebar().then((m) => m.toggle(), stale), checked: () => settings.sidebar, hidden: () => !canPickFolder },
   minimap: { title: 'Minimap', also: 'overview scroll map', run: () => set({ minimap: !settings.minimap }), checked: () => settings.minimap },
   wrap: { title: 'Word Wrap', also: 'line soft long', keys: ['Alt-z'], run: () => set({ wrap: !settings.wrap }), checked: () => settings.wrap },
-  render: { title: 'Render Markdown', also: 'preview view as page md html readme', keys: ['Alt-r'], run: () => isMd() && ws.setRendered(ws.activeTab()!, !ws.activeTab()!.rendered), checked: () => !!ws.activeTab()?.asPage, hidden: () => !isMd() },
+  render: { title: 'Preview Markdown', also: 'render view as page md html readme', keys: ['Alt-r'], run: () => isMd() && ws.setRendered(ws.activeTab()!, !ws.activeTab()!.rendered), checked: () => !!ws.activeTab()?.asPage, hidden: () => !isMd() },
   splitRight: { title: 'Split Right', also: 'pane side by side vertical view', keys: ['Mod-\\'], run: () => ws.splitView('right') },
   splitDown: { title: 'Split Down', also: 'pane horizontal view', keys: ['Mod-Shift-\\'], run: () => ws.splitView('down') },
   unsplit: { title: 'Close Pane', also: 'merge remove split', keys: ['Mod-Alt-w'], run: () => ws.mergePane() },
