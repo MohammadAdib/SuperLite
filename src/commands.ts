@@ -16,6 +16,7 @@ import type { Item } from './menu'
 import { hasFolder } from './session'
 import { LIGHT, DEFAULTS, THEMES, set, settings } from './settings'
 import type { Theme } from './settings'
+import { tellApart } from './places'
 import { recents, saveRecents } from './store'
 import * as ws from './workspace'
 
@@ -306,11 +307,13 @@ const expand = (list: Entry[]): Item[] => {
 const openRecent = async (): Promise<Item[]> => {
   const list = await recents()
   if (!list.length) return [{ label: 'Nothing yet', disabled: true }]
+  const label = (r: (typeof list)[0]) => (r.handle.kind === 'directory' ? `${r.name}/` : r.name)
+  const where = tellApart(list.map((r) => ({ name: label(r), folders: r.folders })))
   const go = (h: FileSystemHandle) => (h.kind === 'file' ? openHandle(h as FileSystemFileHandle) : sidebar().then((m) => m.openFolder(h as FileSystemDirectoryHandle), stale))
   return [
     { label: 'Reopen Closed File', key: keyOf('reopen'), run: ws.reopenClosed },
     '-',
-    ...list.map((r): Item => ({ label: r.handle.kind === 'directory' ? `${r.name}/` : r.name, run: () => void hasPermission(r.handle, 'read', true).then((ok) => (ok ? go(r.handle) : undefined)) })),
+    ...list.map((r, i): Item => ({ label: label(r), note: where[i], run: () => void hasPermission(r.handle, 'read', true).then((ok) => (ok ? go(r.handle) : undefined)) })),
     '-',
     { label: 'Clear List', run: () => void saveRecents([]).then(() => ws.emit('layout')) },
   ]

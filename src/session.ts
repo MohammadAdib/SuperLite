@@ -8,7 +8,7 @@ import { tx } from './store'
 import { Doc, activePane, addTab, allDocs, allPanes, on, saveTree } from './workspace'
 import type { SavedNode } from './workspace'
 
-interface SavedDoc { id: string; name: string; handle: FileSystemFileHandle | null; enc: Encoding; eol: Eol; indent: Indent; lang: string; pinned: boolean; mtime: number; dirty: boolean; restyled: boolean; firstLine: string }
+interface SavedDoc { id: string; name: string; handle: FileSystemFileHandle | null; enc: Encoding; eol: Eol; indent: Indent; lang: string; pinned: boolean; mtime: number; dirty: boolean; restyled: boolean; firstLine: string; folders?: string[] | null }
 interface SavedWindow { tree: SavedNode; active: number; docs: SavedDoc[]; folder: FileSystemDirectoryHandle | null }
 
 /** Saved files above this aren't copied; they are read from disk again. Unsaved text is always kept. */
@@ -100,7 +100,7 @@ const snapshot = (docs: Doc[]): SavedWindow => ({
   tree: saveTree(),
   active: allPanes().indexOf(activePane()),
   folder,
-  docs: docs.map((d) => ({ id: d.id, name: d.name, handle: d.handle, enc: d.enc, eol: d.eol, indent: d.indent, lang: d.lang.id, pinned: d.langPinned, mtime: d.mtime, dirty: d.dirty, restyled: d.restyled, firstLine: d.firstLine })),
+  docs: docs.map((d) => ({ id: d.id, name: d.name, handle: d.handle, enc: d.enc, eol: d.eol, indent: d.indent, lang: d.lang.id, pinned: d.langPinned, mtime: d.mtime, dirty: d.dirty, restyled: d.restyled, firstLine: d.firstLine, folders: d.folders })),
 })
 export function flush(): Promise<void> {
   clearTimeout(timer)

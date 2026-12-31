@@ -10,6 +10,7 @@ import { GLYPH, anim, h, icon } from './dom'
 import { openFind } from './find'
 import { LANGS } from './languages'
 import { folderFiles } from './sidebar'
+import { foldersOf, tellApart } from './places'
 import { recents } from './store'
 import { symbolTags } from './theme'
 import { activate, activeDoc, activePane, allPanes, setLang, textPane } from './workspace'
@@ -208,18 +209,24 @@ function line(q: string): Row[] {
 }
 
 async function files(): Promise<Row[]> {
-  const rows: Row[] = []
-  const seen = new Set<string>()
   const panes = allPanes()
-  for (const p of [activePane(), ...panes.filter((x) => x !== activePane())])
-    for (const t of [...p.recent, ...p.tabs.filter((x) => !p.recent.includes(x))]) {
-      if (t.doc.name) seen.add(t.doc.name)
-      rows.push({ text: t.doc.title, mark: 'file', group: 'Open files', note: panes.length > 1 ? `pane ${panes.indexOf(p) + 1}` : '', boost: 60, run: () => void activate(t) })
-    }
+  const tabs = [activePane(), ...panes.filter((x) => x !== activePane())].flatMap((p) => [...p.recent, ...p.tabs.filter((x) => !p.recent.includes(x))])
+  const docs = [...new Set(tabs.map((t) => t.doc))]
+  const [inFolder, list] = await Promise.all([folderFiles(), recents()])
+  const recent: typeof list = []
+  for (const r of list) {
+    if (r.handle.kind !== 'file') continue
+    let isOpen = false
+    for (const d of docs) isOpen ||= d.name === r.name && (!d.handle || (await r.handle.isSameEntry(d.handle).catch(() => false)))
+    if (!isOpen) recent.push(r)
+  }
+  const places = tellApart([...docs.map((d) => ({ name: d.title, folders: foldersOf(d.handle) ?? d.folders })), ...recent])
+  // Typing the folder finds it too
+  const row = (text: string, where: string, more: string) => ({ text, mark: 'file', note: [where, more].filter(Boolean).join(' · '), also: where.toLowerCase().replace(/[\\/]/g, ' ') })
+  const rows = tabs.map((t): Row => ({ ...row(t.doc.title, places[docs.indexOf(t.doc)], panes.length > 1 ? `pane ${panes.indexOf(t.pane) + 1}` : ''), group: 'Open files', boost: 60, run: () => void activate(t) }))
   // The file you're in goes last, so Enter flips back to the previous one
   if (rows.length > 1) rows.push(rows.shift()!)
-  const [inFolder, recent] = await Promise.all([folderFiles(), recents()])
-  for (const r of recent) if (r.handle.kind === 'file' && !seen.has(r.name)) rows.push({ text: r.name, mark: 'file', group: 'Recent files', note: 'recent', boost: 30, run: () => void openHandle(r.handle as FileSystemFileHandle) })
+  recent.forEach((r, i) => rows.push({ ...row(r.name, places[docs.length + i], 'recent'), group: 'Recent files', boost: 30, run: () => void openHandle(r.handle as FileSystemFileHandle) }))
   for (const f of inFolder) rows.push({ text: f.path, mark: 'file', run: () => void openHandle(f.handle) })
   return rows
 }

@@ -7,6 +7,7 @@ import { history, isolateHistory, redo, redoSelection, undo, undoSelection } fro
 import { Annotation, EditorSelection, EditorState, Transaction } from '@codemirror/state'
 import type { ChangeDesc, ChangeSet, Extension, StateCommand, Text, TransactionSpec } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
+import { pathOf } from './disk'
 import { anim, h, icon, isMac } from './dom'
 import { startTabDrag } from './drag'
 import { extensions, indentExt, indentSlot, langExt, langSlot, prefExt, prefSlot } from './editor'
@@ -14,6 +15,7 @@ import { detectEol, detectIndent } from './files'
 import type { Encoding, Eol, Indent } from './files'
 import { PLAIN, detect, loadLang } from './languages'
 import type { Lang } from './languages'
+import { foldersOf, tellApart } from './places'
 import type { Page } from './render'
 import { settings } from './settings'
 
@@ -42,6 +44,10 @@ export class Doc {
   id: string = crypto.randomUUID()
   name = ''
   handle: FileSystemFileHandle | null = null
+  /** The folders it's in, when its handle doesn't say. */
+  folders: string[] | null = null
+  /** Which folder it's in, while another file with the same name is open. */
+  where = ''
   enc: Encoding = 'utf8'
   eol: Eol = '\n'
   indent: Indent = { tabs: settings.useTabs, size: settings.tabSize }
@@ -97,6 +103,21 @@ export class Doc {
 
 export const allDocs = () => [...new Set(allTabs().map((t) => t.doc))]
 export const tabsOf = (doc: Doc) => allTabs().filter((t) => t.doc === doc)
+
+on('session', () => {
+  const docs = allDocs().filter((d) => d.name)
+  const where = tellApart(docs.map((d) => ({ name: d.name, folders: foldersOf(d.handle) ?? d.folders })))
+  const panes = new Set<Pane>()
+  docs.forEach((d, i) => {
+    if (d.where === where[i]) return
+    d.where = where[i]
+    for (const t of tabsOf(d)) {
+      drawTab(t)
+      panes.add(t.pane)
+    }
+  })
+  for (const p of panes) if (p.active) follow(p.active)
+})
 
 export function refreshDoc(doc: Doc) {
   doc.dirty = doc.restyled || !doc.saved || doc.saved.length !== doc.state.doc.length || !doc.saved.eq(doc.state.doc)
@@ -175,6 +196,7 @@ export class Tab {
   page: Page | null = null
   el: HTMLElement
   private label = h('span', { class: 'label' })
+  private where = h('span', { class: 'where' })
   private shut = h('button', { class: 'x', tabindex: '-1', 'aria-label': 'Close tab', html: icon('close') + '<i></i>', onclick: () => void closeTab(this) }) as HTMLButtonElement
   private pill = h('button', { class: 'pill', tabindex: '-1', onclick: () => void setRendered(this, !this.rendered) }, 'Preview')
   constructor(public doc: Doc) {
@@ -183,6 +205,7 @@ export class Tab {
       // Swallowing mousedown keeps the focus in the editor
       { class: 'tab', role: 'tab', onmousedown: (e: Event) => e.preventDefault() },
       this.label,
+      this.where,
       this.pill,
       this.shut,
     )
@@ -201,7 +224,12 @@ export class Tab {
   draw(active: boolean) {
     const { doc } = this
     if (this.label.textContent !== doc.title) this.label.textContent = doc.title
-    this.el.title = doc.name || 'Not saved to a file yet'
+    this.el.title = pathOf(doc.handle) || doc.name || 'Not saved to a file yet'
+    if (doc.where) {
+      this.where.textContent = doc.where
+      this.where.style.setProperty('--least', `${Math.min(8, doc.where.length + 1)}`)
+    }
+    this.el.classList.toggle('twin', !!doc.where)
     this.el.classList.toggle('dirty', doc.dirty)
     // Untitled and empty: there's nothing to close yet
     this.shut.disabled = !doc.name && !doc.dirty
@@ -603,15 +631,19 @@ export function addTab(doc: Doc, pane = current, index = pane.active ? pane.tabs
     const w = tab.el.offsetWidth
     void anim(tab.el, [{ maxWidth: '0px', minWidth: '0px', opacity: 0 }, { maxWidth: `${w}px`, minWidth: `${Math.min(w, 60)}px`, opacity: 1 }], 180)
   }
-  // It starts out with no width, so a full strip has to keep up while it grows
-  const until = performance.now() + 220
-  const follow = () => {
+  if (animate) follow(tab) // it starts out with no width
+  return tab
+}
+/** Keeps the active tab of a full strip in view while tabs change size. */
+function follow(tab: Tab) {
+  let frames = 0
+  const step = () => {
     if (!tab.el.isConnected || tab.pane.active !== tab) return
     reveal(tab)
-    if (performance.now() < until) requestAnimationFrame(follow)
+    // The animations may only start a frame or two from now
+    if (++frames < 5 || (frames < 200 && tab.pane.tabsEl.getAnimations({ subtree: true }).length)) requestAnimationFrame(step)
   }
-  if (animate) requestAnimationFrame(follow)
-  return tab
+  requestAnimationFrame(step)
 }
 function insert(tab: Tab, pane: Pane, index: number) {
   tab.pane = pane

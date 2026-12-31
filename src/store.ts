@@ -4,6 +4,8 @@
 //   recent   recently opened files (their handles, never their contents)
 
 import { thaw } from './disk'
+import { foldersOf } from './places'
+import type { Placed } from './places'
 
 type Store = 'windows' | 'text' | 'recent'
 let db: IDBDatabase | null = null
@@ -37,19 +39,22 @@ export function tx<T>(stores: Store[], mode: IDBTransactionMode, fn: (s: (n: Sto
 }
 
 // ------------------------------------------------------------------- recent files
-export interface Recent { name: string; handle: FileSystemHandle; at: number }
+export interface Recent extends Placed { handle: FileSystemHandle; at: number }
 const MAX_RECENT = 20
 /** Set while there are recent files, so index.html leaves room for them before the first paint. */
 const HINT = 'superlite.recent'
 
 export async function recents(): Promise<Recent[]> {
   const all = await tx<Recent[]>(['recent'], 'readonly', (s) => s('recent').getAll()).catch(() => [])
-  return all.map((r) => ({ ...r, handle: thaw(r.handle) })).sort((a, b) => b.at - a.at)
+  return all.map((r) => ({ ...r, handle: thaw(r.handle), folders: foldersOf(r.handle) ?? r.folders })).sort((a, b) => b.at - a.at)
 }
-export async function addRecent(handle: FileSystemHandle) {
+export async function addRecent(handle: FileSystemHandle, folders: string[] | null = null) {
   const all = await recents()
-  const keep = [{ name: handle.name, handle, at: Date.now() }]
-  for (const r of all) if (r.name !== handle.name || r.handle.kind !== handle.kind || !(await r.handle.isSameEntry(handle).catch(() => false))) keep.push(r as (typeof keep)[0])
+  const now: Recent = { name: handle.name, handle, at: Date.now(), folders }
+  const keep = [now]
+  for (const r of all)
+    if (r.name !== handle.name || r.handle.kind !== handle.kind || !(await r.handle.isSameEntry(handle).catch(() => false))) keep.push(r)
+    else now.folders ??= r.folders
   await saveRecents(keep.slice(0, MAX_RECENT)).catch(() => {})
 }
 export async function saveRecents(list: Recent[]) {

@@ -22,6 +22,7 @@ const sorted = async (dir: FileSystemDirectoryHandle) => {
 }
 
 const open = new Set<string>()
+const handles = new WeakMap<Element, FileSystemFileHandle>()
 async function branch(dir: FileSystemDirectoryHandle, path: string, depth: number): Promise<HTMLElement> {
   const box = h('div', { role: 'group' })
   for (const x of await sorted(dir)) {
@@ -30,6 +31,7 @@ async function branch(dir: FileSystemDirectoryHandle, path: string, depth: numbe
     box.append(row)
     if (x.kind === 'file') {
       row.dataset.name = x.name
+      handles.set(row, x as FileSystemFileHandle)
       row.addEventListener('click', () => void openHandle(x as FileSystemFileHandle))
       continue
     }
@@ -73,17 +75,21 @@ async function draw(byUser = false) {
     const box = h('div', { class: 'side-tree' }, tree)
     el.replaceChildren(head, box)
     box.scrollTop = top
-    mark()
+    void mark()
   } catch {
     el.replaceChildren(head, h('div', { class: 'side-empty' }, h('p', {}, 'This folder can’t be read. It may have been moved.')))
   }
 }
 /** Highlights the file being edited. */
-function mark() {
-  const name = activeDoc()?.name
-  for (const r of el.querySelectorAll<HTMLElement>('.row.file')) r.classList.toggle('on', r.dataset.name === name)
+async function mark() {
+  const doc = activeDoc()
+  for (const r of el.querySelectorAll<HTMLElement>('.row.file')) {
+    const on = r.dataset.name === doc?.name && (!doc?.handle || (await handles.get(r)!.isSameEntry(doc.handle).catch(() => false)))
+    if (doc !== activeDoc()) return // the next one is already at it
+    r.classList.toggle('on', on)
+  }
 }
-on('status', () => settings.sidebar && mark())
+on('status', () => settings.sidebar && void mark())
 
 export async function openFolder(dir: FileSystemDirectoryHandle) {
   root = dir
@@ -115,7 +121,7 @@ export function toggle() {
 }
 /** Brings back the folder from the last session. */
 export function start(dir: FileSystemDirectoryHandle | null) {
-  root = dir
+  root ??= dir // one may have been opened already
   if (settings.sidebar) void draw()
 }
 

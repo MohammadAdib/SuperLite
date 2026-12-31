@@ -3,7 +3,7 @@ import { anim, h, icon } from './dom'
 
 export type Item =
   | '-'
-  | { label: string; key?: string; run?: () => void; checked?: boolean; disabled?: boolean; sub?: () => Item[] | Promise<Item[]> }
+  | { label: string; key?: string; note?: string; run?: () => void; checked?: boolean; disabled?: boolean; sub?: () => Item[] | Promise<Item[]> }
 
 interface Level { el: HTMLElement; items: Item[]; rows: (HTMLElement | null)[]; at: number; from?: HTMLElement }
 let levels: Level[] = []
@@ -91,7 +91,7 @@ function level(items: Item[], x: number, y: number, beside?: DOMRect, from?: HTM
           },
           h('span', { class: 'mk', html: it.checked ? icon('check') : '' }),
           h('span', { class: 'ml' }, it.label),
-          it.sub ? h('span', { class: 'mm', html: icon('chevron') }) : h('kbd', {}, it.key ?? ''),
+          it.sub ? h('span', { class: 'mm', html: icon('chevron') }) : it.note ? h('span', { class: 'mn' }, it.note) : h('kbd', {}, it.key ?? ''),
         ),
   )
   const el = h('div', { class: 'menu', role: 'menu', onmousedown: (e: Event) => e.preventDefault(), oncontextmenu: (e: Event) => e.preventDefault() }, ...rows.map((r) => r ?? h('hr')))

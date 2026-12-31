@@ -7,7 +7,7 @@ import { PLAIN, detect, extFor, loadLang, sniff } from './languages'
 import * as store from './store'
 import { Doc, activate, activeDoc, allDocs, emit, hooks, makePage, newFile, openDoc, previewBeside, refreshDoc, removePane, replaceText, roomForTwo, setLang, tabsOf } from './workspace'
 import type { Pane, Tab } from './workspace'
-import { storedText } from './session'
+import { openedFolder, storedText } from './session'
 
 const why = (e: unknown) => (e as Error)?.message || String(e)
 const head = (doc: Doc) => doc.state.sliceDoc(0, 4000)
@@ -31,6 +31,17 @@ async function read({ file, handle }: Picked, force: boolean, anyway: () => void
   }
 }
 
+/** Puts a file on the recent list, with the folder it's in if a browser can tell. */
+async function remember(handle: FileSystemFileHandle, doc: Doc) {
+  const folder = desktop ? null : openedFolder()
+  const at = await folder?.resolve(handle).catch(() => null)
+  if (at) {
+    doc.folders = [folder!.name, ...at.slice(0, -1)]
+    emit('session')
+  }
+  await store.addRecent(handle, doc.folders)
+}
+
 /** `alone` is false for one of several files being opened together. */
 export async function openPicked(files: Picked[], pane?: Pane, index?: number, force = false, alone = files.length === 1) {
   for (const f of files) {
@@ -44,7 +55,7 @@ export async function openPicked(files: Picked[], pane?: Pane, index?: number, f
     const tab: Tab = openDoc(doc, pane, index)
     if (page) await previewBeside(tab, page)
     if (index != null) index++
-    if (f.handle) void store.addRecent(f.handle)
+    if (f.handle) void remember(f.handle, doc)
   }
   if (pane && !pane.tabs.length) removePane(pane) // dropped on an edge, but nothing could be opened
 }
@@ -128,7 +139,8 @@ export async function save(doc = activeDoc(), as = false): Promise<boolean> {
     if (elsewhere) {
       const lang = detect(doc.name, head(doc))
       if (!doc.langPinned && lang !== PLAIN && lang !== doc.lang) void setLang(doc, lang)
-      if (handle) void store.addRecent(handle)
+      doc.folders = null
+      if (handle) void remember(handle, doc)
     }
     return true
   } catch (e) {

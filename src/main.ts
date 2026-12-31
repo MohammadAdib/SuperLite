@@ -12,6 +12,7 @@ import { closeMenu, menuOpen, openMenu } from './menu'
 import type { Item } from './menu'
 import * as session from './session'
 import { onSettings, settings } from './settings'
+import { tellApart } from './places'
 import { recents } from './store'
 import { activate, activeDoc, activePane, activeTab, allPanes, allTabs, applyPrefs, build, closeTab, closeTabs, hooks, moveTab, newFile, on, setIndent, splitView } from './workspace'
 import type { Tab } from './workspace'
@@ -154,7 +155,8 @@ $('#hero').addEventListener('click', (e) => {
 async function drawRecents() {
   const files = (await recents()).filter((r) => r.handle.kind === 'file').slice(0, 6)
   root.classList.toggle('has-recent', files.length > 0)
-  $('#recent').replaceChildren(...files.map((r) => h('button', { class: 'chip', title: `Open ${r.name}`, onclick: () => void openHandle(r.handle as FileSystemFileHandle) }, r.name)))
+  const where = tellApart(files)
+  $('#recent').replaceChildren(...files.map((r, i) => h('button', { class: 'chip', title: `Open ${pathOf(r.handle) ?? r.name}`, onclick: () => void openHandle(r.handle as FileSystemFileHandle) }, r.name, where[i] ? h('span', {}, where[i]) : null)))
 }
 on('layout', () => void drawRecents())
 
